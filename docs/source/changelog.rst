@@ -55,7 +55,7 @@ before the review gate. The PCSF core now comes from the standalone
 ``pcsf`` package, and fixes cover the CSAMT near-field correction,
 MARE2DEM region ids, non-UTF-8 EDI headers, ``Site(path)``, Occam2D
 plots and mesh depth, and gfortran 10 solver builds. DOI
-`10.5281/zenodo.24493348 <https://doi.org/10.5281/zenodo.24493348>`__.
+`10.5281/zenodo.24596014 <https://doi.org/10.5281/zenodo.24596014>`__.
 :ref:`Full 2.6.5 entry <changelog-2-6-5>` · :ref:`Release notes
 <release_v2_6_5>`.
 

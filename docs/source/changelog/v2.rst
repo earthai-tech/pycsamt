@@ -185,8 +185,8 @@ PCSF core now comes from the standalone ``pcsf`` package. Fixes cover
 the CSAMT near-field correction and forward, MARE2DEM region ids, EDI
 files with non-UTF-8 headers, ``Site(path)``, Occam2D plots and mesh
 depth, and ModEM/Occam2D builds with gfortran 10 or newer. Archived on
-Zenodo as DOI `10.5281/zenodo.24493348
-<https://doi.org/10.5281/zenodo.24493348>`__.
+Zenodo as DOI `10.5281/zenodo.24596014
+<https://doi.org/10.5281/zenodo.24596014>`__.
 
 Added
 ~~~~~

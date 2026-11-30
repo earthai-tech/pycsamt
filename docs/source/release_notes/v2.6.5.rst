@@ -8,7 +8,7 @@ pyCSAMT 2.6.5 |Feature| |Fix| |Enhancement| |Docs| |Build| |Tests|
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 *Released 2026-11-24.* Archived on Zenodo as DOI
-`10.5281/zenodo.24493348 <https://doi.org/10.5281/zenodo.24493348>`__.
+`10.5281/zenodo.24596014 <https://doi.org/10.5281/zenodo.24596014>`__.
 
 pyCSAMT 2.6.5 opens Agent Master to third-party domain plugins, adds a
 deterministic check on its workflow routing, moves the PCSF core to the

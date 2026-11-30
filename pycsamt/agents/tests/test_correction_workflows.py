@@ -1,6 +1,6 @@
 # Author: LKouadio <etanoyau@gmail.com>
 # License: LGPL-3.0
-"""Catalogue corrections as orchestrator workflows (2.6.6).
+"""Catalogue corrections as orchestrator workflows (2.7.0).
 
 Each correction id is a registered two-step workflow (load, correction), so a
 correction requested in the chat is validated, cross-checked, held at the

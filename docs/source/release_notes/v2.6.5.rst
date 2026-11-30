@@ -53,7 +53,10 @@ than the depth sensed at the lowest frequency.
 Build and compatibility |Build|
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``pyproj`` and ``pcsf`` are new runtime dependencies. The ModEM 2-D/3-D
+``pyproj`` and ``pcsf`` are new runtime dependencies. The PCSF format now
+has its own package and documentation at https://pcsf.readthedocs.io/;
+:mod:`pycsamt.format` re-exports it, so existing imports keep working.
+The ModEM 2-D/3-D
 and Occam2D build scripts work with gfortran 10 or newer.
 
 Further reading

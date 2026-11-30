@@ -33,6 +33,20 @@ Latest release
 
 .. _changelog-latest:
 
+**2.7.0** — *2026-11-30* — an interoperability and housekeeping
+release. pyCSAMT reads and writes MTpy v2 station objects in memory
+(:func:`~pycsamt.transformers.from_mtpy`,
+:func:`~pycsamt.transformers.to_mtpy`), and every
+:mod:`pycsamt.emtools` function accepts an ``MTData`` directly. The
+most used objects can be imported from their second-level package, and
+the PCSF pages document the standalone ``pcsf`` package. Field QC for
+noisy surveys, impedance frames, station tables and an ATEXHG reader
+are new; the phase-tensor azimuth/skew swap, the Agent Master chat
+review gate and a ``to_sites`` bug that dropped paths from mixed lists
+are fixed. Python 3.10 or newer is required.
+:ref:`Full 2.7.0 entry <changelog-2-7-0>` · :ref:`Release notes
+<release_v2_7_0>`.
+
 **2.6.5** — *2026-11-24* — a correctness and agent-extensibility
 release. Agent Master gains a plugin interface for its workflow
 registry, plan validators and run record (:mod:`pycsamt.agents.plugins`,

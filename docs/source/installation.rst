@@ -12,7 +12,8 @@ see :doc:`getting_started/installation` instead.
 Requirements
 ------------
 
-* **Python 3.10 or later** (3.10–3.13 are tested in CI).
+* **Python 3.10 or later** (3.10–3.13 are tested in CI). Python 3.9
+  support ended with pyCSAMT 2.7.
 * Linux, macOS, and Windows are supported for the Python package. External
   solver toolchains have additional platform requirements described below.
 * The core installation pulls in a deliberately small scientific stack:

@@ -235,7 +235,7 @@ def _grid3d_sections(
 
     if st.line_id:
         groups: dict[str, list[str]] = {}
-        for name, line in zip(st.name, st.line_id):
+        for name, line in zip(st.name, st.line_id, strict=False):
             groups.setdefault(str(line), []).append(str(name))
     else:
         groups = group_modem_stations(st.name, known_stations=known_stations)
@@ -434,7 +434,7 @@ def _mesh_unstructured_sections(
 
     if st.line_id:
         groups: dict[str, list[str]] = {}
-        for name, line in zip(st.name, st.line_id):
+        for name, line in zip(st.name, st.line_id, strict=False):
             groups.setdefault(str(line), []).append(str(name))
     else:
         groups = {"line1": [str(name) for name in st.name]}

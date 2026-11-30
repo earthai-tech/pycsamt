@@ -1,6 +1,6 @@
 # Author: LKouadio <etanoyau@gmail.com>
 # License: LGPL-3.0
-"""The Agent Master chat applies the paper's safeguards (2.6.6).
+"""The Agent Master chat applies the paper's safeguards (2.7.0).
 
 * the orchestrator cross-check runs on the workflow the chat picks;
 * a plan held at the review gate is shown with an Approve button, and

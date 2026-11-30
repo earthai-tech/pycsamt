@@ -1,0 +1,123 @@
+.. _release_v2_7_0:
+
+-------------
+Version 2.7.0
+-------------
+
+pyCSAMT 2.7.0 |Feature| |Enhancement| |Fix| |Breaking| |Docs| |Build| |Tests|
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+*Released 2026-11-30.*
+
+pyCSAMT 2.7.0 exchanges station data with MTpy v2 in memory, adds
+field QC tools for noisy surveys, impedance frames, station tables and
+an ATEXHG time-series reader, shortens the imports of the most used
+objects, documents the standalone ``pcsf`` package behind
+:mod:`pycsamt.format`, applies the agent review safeguards in the Agent
+Master chat, and requires Python 3.10 or newer. See the
+:ref:`full changelog entry <changelog-2-7-0>` for the complete list.
+
+MTpy v2 interoperability |Feature|
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+:func:`~pycsamt.transformers.from_mtpy` turns an ``mtpy.MT`` station, a
+plain ``mt_metadata`` ``TF``, an ``mtpy.MTData``, an
+``mtpy.MTCollection`` or a list of stations into a ``Site`` or
+``Sites``; :func:`~pycsamt.transformers.to_mtpy` returns an ``MT`` or
+an ``MTData``. Frequency, impedance, tipper, their errors, location,
+survey, declination and rotation angle are copied as arrays, so no EDI
+file is written and neither package's EDI parser is involved. Both
+packages keep the impedance in EDI field units with the same phase
+convention, so apparent resistivity and phase agree without rescaling;
+an MTpy impedance labelled in SI units is converted. Because
+``ensure_sites`` recognises MTpy objects, every :mod:`pycsamt.emtools`
+function accepts an ``MTData`` or ``MT`` directly.
+
+Two differences between the packages are handled explicitly. MTpy
+leaves a station unnamed when the EDI ``DATAID`` is missing; pyCSAMT
+names it after its file, as its own EDI reader does, so stations never
+merge. MTpy marks missing values and errors with zeros; pyCSAMT turns
+them into NaN and writes zeros back in ``to_mtpy``. On the 21 Broken
+Hill stations shipped with pyCSAMT, a station read by MTpy and
+converted matches the same file read by pyCSAMT exactly. MTpy is
+optional (``pip install "pycsamt[mtpy]"``) and only ``to_mtpy`` needs
+it. The new :doc:`../user_guide/mtpy_interop` page walks through the
+whole exchange.
+
+Field QC, frames and station tables |Feature|
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``pycsamt.emtools.fieldqc`` collects checks for noisy surveys: polarity
+detection and correction per mode, duplicate stations, Hampel spike
+masks, per-point QC flags and tables, band-break detection, and a
+static-shift estimate from neighbouring stations that is applied only
+when enough QC-good points support it. ``pycsamt.emtools.frames``
+rotates impedance tensors to geographic, profile or strike frames;
+rotations by multiples of :math:`90^\circ` are exact signed
+permutations, so per-element NaN masks follow their element, and the
+frame is recorded in ``ZROT``. ``pycsamt.gis.stations`` reads station
+tables (CSV, TXT, XLS/XLSX), converts and compares coordinate reference
+systems, and writes coordinates into EDI headers matched by station
+name rather than file order. ``pycsamt.ts.atexhg`` reads the binary
+``<ATEXHG>`` ``.atts`` time-series container with optional per-channel
+gain correction, and ``pycsamt.ts.calibrate`` removes a coil transfer
+function by water-levelled spectral division.
+
+Shorter imports |Enhancement|
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Frequently used objects can now be imported from their second-level
+package: ``to_sites`` and ``Profile`` from :mod:`pycsamt.site`,
+``EDICollection`` from :mod:`pycsamt.seg`, ``get_logger`` from
+:mod:`pycsamt.log`, the coordinate helpers (``to_ll``, ``to_utm``,
+``ll_to_utm``, ``utm_to_ll`` and others) from :mod:`pycsamt.gis`,
+``Tipper`` from :mod:`pycsamt.z`, the PINN inverters from
+:mod:`pycsamt.ai`, and the ``occam1d`` and ``modem`` subpackages from
+:mod:`pycsamt.models`. The additions to ``log``, ``gis`` and ``models``
+load on first use, so importing those packages is no slower than
+before. The long import paths keep working.
+
+PCSF documentation |Docs|
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The format core is the standalone ``pcsf`` package
+(https://pcsf.readthedocs.io/). The PCSF user guide, API and CLI pages
+now explain what ``pcsf`` provides -- the schema, ``.pcsf`` and
+``.pcsm`` I/O, conformance checks, the ``pcsf`` command and PCSF Studio
+-- and what pyCSAMT adds on top: solver adapters, companion formats,
+multi-line assembly, topography and the ``pycsamt format`` commands.
+
+Agent Master chat review gate |Fix|
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The safeguards of the agent API now apply in the Agent Master chat. The
+orchestrator cross-check runs on the workflow the chat picks, a plan
+held at the review gate is shown with an **Approve and run** button
+that resends that exact plan with its approval hash, and catalogue
+corrections run through the orchestrator, so they are validated, gated
+and recorded. See :doc:`../user_guide/agents/review_gate`.
+
+Scientific and I/O fixes |Fix|
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``MTBase.phase_tensor_params`` returned the phase-tensor azimuth and
+skew swapped; :math:`lpha` and :math:`eta` now follow Caldwell et
+al. (2004), with :math:`eta` folded into
+:math:`(-45^\circ, 45^\circ]`. The same folding in :mod:`pycsamt.emtools`
+stops out-of-quadrant phases from flagging nearly every station of a
+noisy AMT survey as high skew. ``plot_topo_section`` pairs elevations
+with stations by name; ``EDIFile.write`` keeps ``NFREQ`` and free-text
+``>INFO`` lines consistent; ModEM 2-D models and 3-D custom grids are
+written the way Mod2DMT and Mod3DMT expect. ``to_sites`` and
+``ensure_sites`` silently dropped the file paths of a list that mixed
+paths with ``Site`` or ``EDIFile`` objects, for example
+``[path, Site(...)]``; each item is now read on its own and the usual
+duplicate policy applies.
+
+Compatibility |Breaking| |Build|
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Python 3.9 is no longer supported; pyCSAMT 2.7 needs Python 3.10 or
+newer and is tested on 3.10 to 3.13 (GitHub's current Ubuntu runners no
+longer provide Python 3.9). Projects that must stay on
+Python 3.9 can keep using pyCSAMT 2.6.5. No public API was removed.

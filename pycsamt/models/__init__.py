@@ -9,6 +9,12 @@ the compiled binary, and a post-processing layer for results.
 
 Subpackages
 -----------
+occam1d
+    1-D Occam inversion: data, model, forward response, Jacobian,
+    inversion loop and plots.
+modem
+    ModEM 2-D/3-D input builders, data, model, covariance and control
+    files, and result readers.
 occam2d
     2-D smooth-model MT inversion using the Occam2DMT v3.0 Fortran code
     (Constable et al. 1987 / deGroot-Hedlin & Constable 1990).
@@ -33,4 +39,19 @@ for _pkg in _subpackages:
         _sys.modules[f"pycsamt.models.{_pkg}"] = _dummy
         globals()[_pkg] = _dummy
 
-__all__ = _subpackages
+# occam1d and modem are loaded on first attribute access, so
+# ``pycsamt.models.modem`` works without importing ModEM support at
+# package import time.
+_LAZY_SUBPACKAGES = ("occam1d", "modem")
+
+__all__ = [*_subpackages, *_LAZY_SUBPACKAGES]
+
+
+def __getattr__(name):
+    if name in _LAZY_SUBPACKAGES:
+        module = _imp(f"pycsamt.models.{name}")
+        globals()[name] = module
+        return module
+    raise AttributeError(
+        f"module {__name__!r} has no attribute {name!r}"
+    )

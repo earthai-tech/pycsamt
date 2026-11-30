@@ -3271,6 +3271,33 @@ def _to_sites(
     if isinstance(x, Site):
         return Sites([x.edi])
 
+    # 2a') A sequence mixing paths with EDI-like objects: the
+    # object branch below cannot read paths and used to drop them
+    # silently, so coerce the two groups separately, keeping order.
+    if isinstance(x, (list, tuple)) and any(
+        _is_pathlike(it) for it in x
+    ):
+        sites_out: list[Site] = []
+        for it in x:
+            part = _to_sites(
+                it,
+                recursive=recursive,
+                on_dup=on_dup,
+                strict=False,
+                verbose=verbose,
+                _skip_xml=True,
+            )
+            sites_out.extend(part)
+        sites_out = _dedup_sites(
+            sites_out, policy=on_dup, verbose=verbose
+        )
+        if strict and not sites_out:
+            raise ValueError(
+                "to_sites(strict=True): no EDI-like items could be "
+                "coerced from the provided input."
+            )
+        return Sites(sites_out)
+
     # 2b) Non-path inputs → coerce to collection
 
     try:

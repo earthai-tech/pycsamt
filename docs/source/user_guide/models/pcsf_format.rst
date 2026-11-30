@@ -14,8 +14,11 @@ carry real-world station coordinates the way an EDI-derived survey does.
 A tool that wants to plot "the resistivity model" therefore has to know
 which backend produced it before it can draw a single pixel.
 
-:mod:`pycsamt.format` is the answer: a single backend-neutral container,
-:term:`PCSF`, that any of the three backends' results convert *to*.
+PCSF answers this with a single backend-neutral container,
+:term:`PCSF`, that any of the three backends' results convert *to*. The
+format is defined and implemented by the standalone ``pcsf`` package
+(https://pcsf.readthedocs.io/), which pyCSAMT uses through
+:mod:`pycsamt.format`.
 Canonical resistivity in a PCSF file is always linear
 :math:`\Omega\,\mathrm{m}`; the source backend's own encoding is kept
 alongside it, explicitly labelled, never assumed. A PCSF file is a real
@@ -45,6 +48,56 @@ backend. ``model/resistivity`` is always linear
 :math:`\Omega\,\mathrm{m}`; ``model/resistivity_native`` is optional and,
 when present, is interpreted only together with its declared
 ``encoding`` attribute.
+
+Standalone pcsf package
+-----------------------
+
+The format core lives in ``pcsf``, a separate open-source package
+(BSD-3-Clause, https://github.com/earthai-tech/pcsf) that is the
+reference implementation of the format: the schema dataclasses, ``.pcsf``
+and ``.pcsm`` I/O, provenance and inversion records, conformance
+checking, sampling, comparison and regridding. Keeping it apart from
+pyCSAMT lets other inversion codes and viewers read and write PCSF with
+nothing more than NumPy and ``h5py``. ``pcsf`` is installed as a pyCSAMT
+dependency; on its own it is
+
+.. code-block:: console
+
+   pip install pcsf
+
+:mod:`pycsamt.format` re-exports that core unchanged, so code written
+against ``pycsamt.format`` keeps working and handles the very same
+objects as ``pcsf``:
+
+.. code-block:: pycon
+
+   >>> import pcsf
+   >>> import pycsamt.format as pf
+   >>> pf.PCSFModel is pcsf.PCSFModel
+   True
+   >>> pf.read_pcsf is pcsf.read_pcsf, pf.write_pcsm is pcsf.write_pcsm
+   (True, True)
+   >>> pcsf.FORMAT_VERSION, pf.schema.PCSF_VERSION
+   ('0.1.0', '0.1.0')
+   >>> hasattr(pcsf, 'read_pcbh'), hasattr(pf, 'read_pcbh')
+   (False, True)
+   >>> hasattr(pf.adapters, 'occam2d_to_pcsf')
+   True
+
+pyCSAMT adds what is specific to its own workflows: the adapters that
+convert Occam2D, ModEM, MARE2DEM and generic AI/DL results to PCSF
+(:mod:`pycsamt.format.adapters`), the companion formats for boreholes
+(PCBH), geology legends (PCGL), structural measurements (PCGS) and
+points of interest (PCPT), multi-line assembly, topography sources and
+the ``pycsamt format`` command group (:doc:`../../cli/format`). The
+``pcsf`` package brings its own command-line tool, ``pcsf``, with
+``info``, ``validate``, ``convert``, ``compare`` and ``studio``
+subcommands, and a desktop viewer, PCSF Studio
+(``pip install "pcsf[studio]"``). Both read every file pyCSAMT writes.
+
+The format specification and the package documentation are maintained
+at https://pcsf.readthedocs.io/. This page concentrates on producing
+and using PCSF from pyCSAMT.
 
 Four geometry kinds
 --------------------
@@ -637,6 +690,11 @@ native encoding. A conforming reader branches on geometry kind before
 interpreting arrays and treats a multiline derived volume as synthesized.
 These rules are identical in both encodings; only their physical syntax
 differs.
+The normative specification of these rules is ``spec/pcsf-0.1.md`` in
+the ``pcsf`` repository, published at https://pcsf.readthedocs.io/.
+``pcsf.validate`` (or ``pcsf validate`` on the command line) checks a
+file or an in-memory model against them and returns a conformance
+report.
 
 .. warning::
 

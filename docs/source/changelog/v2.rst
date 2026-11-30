@@ -23,7 +23,7 @@ Python 3.10 or newer.
 Added
 ~~~~~
 
-* |Feature| :mod:`pycsamt.transformers.mtpy_interop` --
+* |Feature| ``pycsamt.transformers.mtpy_interop`` --
   :func:`~pycsamt.transformers.from_mtpy` converts an ``mtpy.MT``, an
   ``mt_metadata`` ``TF``, an ``mtpy.MTData``, an ``mtpy.MTCollection``
   or a list of stations to ``Site``/``Sites``;
@@ -36,10 +36,34 @@ Added
   ``MTData`` or ``MT`` directly.
 * |Build| ``pycsamt[mtpy]`` optional extra (``mtpy-v2``). Only
   ``to_mtpy`` needs MTpy installed.
+* |Enhancement| Shorter imports for frequently used objects:
+  ``from pycsamt.site import to_sites, Profile``,
+  ``from pycsamt.seg import EDICollection``,
+  ``from pycsamt.log import get_logger``, the coordinate helpers in
+  ``from pycsamt.gis import to_ll, to_utm, ll_to_utm, utm_to_ll, ...``,
+  ``from pycsamt.z import Tipper``,
+  ``from pycsamt.ai import PINNInverter1D, PINNInverter2D,
+  PINNInverter3D`` and ``pycsamt.models.occam1d``/``modem``. The
+  ``log``, ``gis`` and ``models`` additions load on first access, so
+  importing those packages pulls in nothing new.
+* |Docs| User-guide page :doc:`../user_guide/mtpy_interop`, worked on
+  the Broken Hill survey with real MTpy 2.1.4 output.
+* |Docs| The PCSF format, API and CLI pages describe the standalone
+  ``pcsf`` package (https://pcsf.readthedocs.io/) that
+  :mod:`pycsamt.format` re-exports.
 
 Changed
 ~~~~~~~
 
+* |Enhancement| ``from_mtpy`` names a station after its source file
+  when MTpy leaves ``station`` empty (EDI ``DATAID=None``), as the
+  pyCSAMT EDI reader does, and otherwise ``MT001``, ``MT002``... by
+  position, so unnamed stations never merge. A frequency whose
+  components are all exactly zero (MTpy's reading of a missing value)
+  becomes NaN; ``to_mtpy`` writes such frequencies back as zeros.
+* |Fix| ``to_sites``/``ensure_sites`` silently dropped the paths of a
+  list that mixed paths with EDI-like objects, e.g.
+  ``[path, Site(...)]``; each item is now coerced on its own.
 * |Build| Python 3.9 is no longer supported: ``requires-python`` is
   ``>=3.10``, the CI matrix is 3.10--3.13, and the NumPy, empymod and
   ``typing_extensions`` markers for 3.9 are removed.

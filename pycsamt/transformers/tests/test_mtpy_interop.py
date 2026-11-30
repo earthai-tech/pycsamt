@@ -188,6 +188,34 @@ def test_from_mtpy_sequence_and_errors():
         from_mtpy(42)
 
 
+def test_from_mtpy_unnamed_station_uses_file_stem():
+    # Regression: MTpy leaves station None for DATAID=None EDIs.
+    mt = make_mt(station=None)
+    mt.fn = "data/BH_11_imp.edi"
+    assert from_mtpy(mt).name == "BH_11_imp"
+
+
+def test_from_mtpy_unnamed_stations_stay_distinct():
+    a, b = make_mt(station=None), make_mt(station="None")
+    sites = from_mtpy([a, b])
+    assert [s.name for s in sites] == ["MT001", "MT002"]
+    md = make_mtdata(make_mt("A"))
+    md._st["surveys/L1/stations/x"] = make_mt(station=None)
+    md.station_paths = list(md._st)
+    assert [s.name for s in from_mtpy(md)] == ["A", "MT002"]
+
+
+def test_from_mtpy_all_zero_frequency_is_missing():
+    # Regression: MTpy reads a missing EDI frequency as 0+0j.
+    z = _impedance()
+    z[1] = 0.0
+    mt = make_mt(z=z)
+    site = from_mtpy(mt)
+    assert np.all(np.isnan(np.asarray(site.z)[1]))
+    np.testing.assert_allclose(np.asarray(site.z)[0], z[0])
+    assert np.all(mt.Z.z[1] == 0.0)  # input left unchanged
+
+
 def test_from_mtpy_rejects_bad_shapes():
     mt = make_mt()
     mt.frequency = FREQ[:2]
@@ -245,7 +273,9 @@ def real_mt():
     mt.elevation = 12.0
     err = np.full((3, 2, 2), 0.05)
     err[2, 0, 0] = 0.0
-    mt.Z = Z(z=_impedance(), z_error=err, frequency=FREQ)
+    z = _impedance()
+    z[1] = 0.0  # MTpy's reading of a missing frequency
+    mt.Z = Z(z=z, z_error=err, frequency=FREQ)
     mt.Tipper = Tipper(
         tipper=np.full((3, 1, 2), 0.1 + 0.05j),
         tipper_error=np.full((3, 1, 2), 0.01),
@@ -256,8 +286,14 @@ def real_mt():
 
 def test_real_mtpy_round_trip(real_mt):
     site = from_mtpy(real_mt)
-    np.testing.assert_allclose(site.rho, real_mt.Z.resistivity)
-    np.testing.assert_allclose(site.phase, real_mt.Z.phase)
+    assert np.all(np.isnan(np.asarray(site.z)[1]))
+    ok = [0, 2]
+    np.testing.assert_allclose(
+        np.asarray(site.rho)[ok], real_mt.Z.resistivity[ok]
+    )
+    np.testing.assert_allclose(
+        np.asarray(site.phase)[ok], real_mt.Z.phase[ok]
+    )
     back = to_mtpy(site)
     np.testing.assert_allclose(back.Z.z, real_mt.Z.z)
     np.testing.assert_allclose(back.Z.z_error, real_mt.Z.z_error)

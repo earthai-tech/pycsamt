@@ -5,8 +5,8 @@ r"""
 Interoperability with MTpy v2 transfer-function objects.
 
 This module lets pyCSAMT consume and produce the station objects of
-MTpy v2 (``mtpy-v2``) so that a user can move between the two
-libraries without writing intermediate files.
+MTpy v2 (``mtpy-v2``) [1]_ so that a user can move between the
+two libraries without writing intermediate files.
 
 Two directions are supported:
 
@@ -54,8 +54,10 @@ the magnetic permeability of free space.
 MTpy writes an error of zero when no error estimate exists, whereas
 pyCSAMT marks missing values with NaN. :func:`from_mtpy` therefore
 maps zero errors to NaN element by element (a zero standard error is
-unphysical) and drops an error array that is entirely missing;
-:func:`to_mtpy` writes NaN errors as zero.
+unphysical) and drops an error array that is entirely missing. MTpy
+also reads a frequency missing from the source file as all-zero
+components, which :func:`from_mtpy` marks NaN. :func:`to_mtpy`
+reverses both rules, so a round trip returns MTpy's own values.
 
 References
 ----------
@@ -69,6 +71,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Iterator, Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -231,6 +234,13 @@ def from_mtpy(
     and, when it is the same at every frequency, in
     ``tf.azimuth``. The impedance values are not rotated.
 
+    A station without a name (MTpy leaves ``station`` empty when the
+    EDI ``DATAID`` is missing) is named after its source file, as
+    pyCSAMT's EDI reader does, and otherwise ``MT001``, ``MT002``...
+    by position. A frequency at which every impedance (or tipper)
+    component is exactly zero is MTpy's reading of a missing value
+    and becomes NaN. The input objects are never modified.
+
     Examples
     --------
     >>> from mtpy import MT  # doctest: +SKIP
@@ -246,7 +256,10 @@ def from_mtpy(
     if is_mtpy_collection(obj):
         stations = list(_iter_collection(obj))
         return Sites(
-            [_station_to_site(st, on_loss) for st in stations],
+            [
+                _station_to_site(st, on_loss, _default_name(i))
+                for i, st in enumerate(stations)
+            ],
             on_loss=on_loss,
         )
     if is_mtpy_object(obj):
@@ -262,8 +275,11 @@ def from_mtpy(
             )
         sites: list[Site] = []
         for it in items:
-            out = from_mtpy(it, on_loss=on_loss)
-            sites.extend(out if isinstance(out, Sites) else [out])
+            if is_mtpy_collection(it):
+                sites.extend(from_mtpy(it, on_loss=on_loss))
+            else:
+                default = _default_name(len(sites))
+                sites.append(_station_to_site(it, on_loss, default))
         return Sites(sites, on_loss=on_loss)
     raise TypeError(
         "from_mtpy expects an mtpy MT, TF, MTData, MTCollection or "
@@ -292,7 +308,14 @@ def _iter_collection(obj: Any) -> Iterator[Any]:
     raise TypeError(f"cannot enumerate stations of {name}")
 
 
-def _station_to_site(st: Any, on_loss: str) -> Site:
+def _default_name(index: int) -> str:
+    """Name for an unnamed station, by its position (1-based)."""
+    return f"MT{index + 1:03d}"
+
+
+def _station_to_site(
+    st: Any, on_loss: str, default_name: str | None = None
+) -> Site:
     """Convert one MT/TF station to a pyCSAMT ``Site``."""
     from ..emtf.document import EMTF
     from ..metadata.site import LocationMeta, SiteMeta
@@ -313,7 +336,7 @@ def _station_to_site(st: Any, on_loss: str) -> Site:
                 f"frequency vector has {freq.size}"
             )
 
-    station = _clean_str(getattr(st, "station", None))
+    station = _station_name(st) or default_name
     survey = _clean_str(getattr(st, "survey", None))
     lat = _float_or_none(getattr(st, "latitude", None))
     lon = _float_or_none(getattr(st, "longitude", None))
@@ -354,6 +377,26 @@ def _station_to_site(st: Any, on_loss: str) -> Site:
     return Site(doc, on_loss=on_loss)
 
 
+def _station_name(st: Any) -> str | None:
+    """Return the station name, falling back to the file stem.
+
+    MTpy leaves ``station`` empty when the EDI ``DATAID`` is missing
+    or ``None``; pyCSAMT names such a site after its file, so the
+    same rule keeps the two readers consistent and stations unique.
+    """
+    for value in (
+        getattr(st, "station", None),
+        getattr(st, "tf_id", None),
+    ):
+        name = _clean_str(value)
+        if name and name.lower() not in ("none", "null"):
+            return name
+    fn = getattr(st, "fn", None)
+    if fn:
+        return Path(str(fn)).stem
+    return None
+
+
 def _station_frequency(st: Any) -> np.ndarray:
     """Return the station frequency vector in Hz, shape ``(n,)``."""
     freq = getattr(st, "frequency", None)
@@ -378,7 +421,7 @@ def _station_impedance(
         return None, None, None
     zobj = getattr(st, "Z", None)
     if zobj is not None and getattr(zobj, "z", None) is not None:
-        z = np.asarray(zobj.z, dtype=complex)
+        z = np.array(zobj.z, dtype=complex)
         err = getattr(zobj, "z_error", None)
         units = getattr(zobj, "units", None) or "mt"
         rot = getattr(zobj, "rotation_angle", None)
@@ -387,7 +430,7 @@ def _station_impedance(
         imp = getattr(st, "impedance", None)
         if imp is None:
             return None, None, None
-        z = np.asarray(imp, dtype=complex)
+        z = np.array(imp, dtype=complex)
         err = getattr(st, "impedance_error", None)
         units = getattr(st, "impedance_units", None) or "mt"
         rot = None
@@ -400,6 +443,7 @@ def _station_impedance(
         if err_arr is not None:
             err_arr = err_arr * _OHM_TO_FIELD
     err_arr = _drop_empty_error(err_arr, z.shape)
+    _blank_empty_rows(z)
     rot_arr = None
     if rot is not None:
         rot_arr = np.broadcast_to(
@@ -424,11 +468,25 @@ def _station_tipper(
         err = getattr(st, "tipper_error", None)
     if tip is None:
         return None, None
-    tip = np.asarray(tip, dtype=complex).reshape(-1, 1, 2)
+    tip = np.array(tip, dtype=complex).reshape(-1, 1, 2)
+    if not np.any(np.nan_to_num(tip)):
+        return None, None
+    _blank_empty_rows(tip)
     err_arr = None
     if err is not None:
         err_arr = np.asarray(err, dtype=float).reshape(-1, 1, 2)
     return tip, _drop_empty_error(err_arr, tip.shape)
+
+
+def _blank_empty_rows(arr: np.ndarray) -> None:
+    """Set frequencies whose components are all exactly 0 to NaN.
+
+    MTpy reads a frequency that is missing from the source file as
+    zeros; a measured tensor is never zero in every component, so
+    the row is marked missing the way pyCSAMT marks it (in place).
+    """
+    empty = np.all(arr == 0, axis=tuple(range(1, arr.ndim)))
+    arr[empty] = complex(np.nan, np.nan)
 
 
 def _drop_empty_error(
@@ -497,9 +555,9 @@ def to_mtpy(obj: Any, *, survey: str | None = None) -> Any:
     -------
     mtpy.MT or mtpy.MTData
         An ``MT`` for one ``Site``, an ``MTData`` otherwise. The
-        impedance is written in field units (``units="mt"``) and
-        NaN errors are written as zero, MTpy's marker for a
-        missing error.
+        impedance is written in field units (``units="mt"``).
+        NaN errors, and frequencies whose components are all NaN,
+        are written as zero, MTpy's marker for a missing value.
 
     Raises
     ------
@@ -582,7 +640,7 @@ def _site_to_mt(site: Site, survey: str | None) -> Any:
         mt.elevation = elev
 
     if z is not None:
-        z = np.asarray(z, dtype=complex)
+        z = _zero_missing_rows(z)
         mt.Z = Z(
             z=z,
             z_error=_error_for_mtpy(site.z_err, z.shape),
@@ -593,8 +651,8 @@ def _site_to_mt(site: Site, survey: str | None) -> Any:
         if rot is not None:
             mt.Z.rotation_angle = rot
     if tip is not None:
-        tip = np.asarray(tip, dtype=complex).reshape(-1, 1, 2)
-        if np.any(np.isfinite(tip)) and np.any(tip):
+        tip = _zero_missing_rows(np.reshape(tip, (-1, 1, 2)))
+        if np.any(tip):
             mt.Tipper = Tipper(
                 tipper=tip,
                 tipper_error=_error_for_mtpy(
@@ -603,6 +661,18 @@ def _site_to_mt(site: Site, survey: str | None) -> Any:
                 frequency=freq,
             )
     return mt
+
+
+def _zero_missing_rows(arr: Any) -> np.ndarray:
+    """Copy ``arr`` with all-NaN frequencies written as MTpy zeros.
+
+    The inverse of :func:`_blank_empty_rows`; isolated NaN
+    components inside an otherwise valid frequency are kept.
+    """
+    out = np.array(arr, dtype=complex)
+    missing = np.all(np.isnan(out), axis=tuple(range(1, out.ndim)))
+    out[missing] = 0.0
+    return out
 
 
 def _error_for_mtpy(err: Any, shape: tuple[int, ...]) -> np.ndarray:

@@ -432,9 +432,13 @@ class CSAMT1DForward(_Base1DForward):
     1-D controlled-source AMT forward solver.
 
     In the far-field (source–receiver offset r ≫ skin depth δ) the
-    CSAMT response approximates the MT plane-wave response.  A first-
-    order near-field correction factor after Zonge & Hughes (1991) is
-    applied when *source_offset* is supplied.
+    CSAMT response approximates the MT plane-wave response. When
+    *source_offset* is supplied, the plane-wave impedance is replaced
+    by the exact layered-earth Cagniard impedance ``E_x / H_y`` of an
+    x-directed grounded electric dipole observed broadside at that
+    offset, computed with :mod:`empymod` and including all near-field
+    and transition-zone terms (see
+    :meth:`_apply_nearfield_correction`).
 
     Parameters
     ----------

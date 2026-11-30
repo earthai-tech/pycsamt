@@ -11,7 +11,7 @@
   <a href="https://opensource.org/licenses/LGPL-3.0"><img alt="License" src="https://img.shields.io/badge/license-LGPL--3.0-blue"/></a>
   <img alt="Semver" src="https://img.shields.io/badge/semver-2.0.0-informational"/>
   <br/>
-  <img alt="Python" src="https://img.shields.io/badge/python-3.9%20%7C%203.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue?logo=python&logoColor=white"/>
+  <img alt="Python" src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue?logo=python&logoColor=white"/>
   <img alt="Backends" src="https://img.shields.io/badge/backend-PyTorch%20%7C%20TensorFlow-EE4C2C?logo=pytorch&logoColor=white"/>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey"/>
   <a href="https://github.com/astral-sh/ruff"><img alt="Code style: ruff" src="https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black"/></a>
@@ -78,7 +78,7 @@ pip install pycsamt           # core, minimal dependencies
 pip install "pycsamt[full]"   # + ML backends, apps, geospatial, docs
 ```
 
-Requires **Python 3.9+**.
+Requires **Python 3.10+**.
 
 <a id="desktop-app"></a>
 

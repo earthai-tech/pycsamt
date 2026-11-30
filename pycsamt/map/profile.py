@@ -347,7 +347,7 @@ def _matplotlib_pseudosection(
         squeeze=False,
     )
     fig.patch.set_facecolor(colors["paper"])
-    for ax, comp in zip(axes.ravel(), components):
+    for ax, comp in zip(axes.ravel(), components, strict=False):
         _draw_mpl_panel(
             ax,
             data,
@@ -500,7 +500,7 @@ def _matplotlib_line_grid_pseudosection(
         squeeze=False,
     )
     fig.patch.set_facecolor(colors["paper"])
-    for idx, (line, piv) in enumerate(zip(lines, pivots)):
+    for idx, (line, piv) in enumerate(zip(lines, pivots, strict=False)):
         row, col = divmod(idx, cols)
         ax = axes[row][col]
         ax.set_facecolor(colors["plot"])

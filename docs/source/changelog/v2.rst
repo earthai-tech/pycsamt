@@ -10,6 +10,49 @@ each release.
 
 ----
 
+.. _changelog-2-7-0:
+
+2.7.0 |Feature| |Build| |Docs| |Tests|
+--------------------------------------
+
+*Unreleased.*
+
+pyCSAMT 2.7 reads and writes MTpy v2 station objects and requires
+Python 3.10 or newer.
+
+Added
+~~~~~
+
+* |Feature| :mod:`pycsamt.transformers.mtpy_interop` --
+  :func:`~pycsamt.transformers.from_mtpy` converts an ``mtpy.MT``, an
+  ``mt_metadata`` ``TF``, an ``mtpy.MTData``, an ``mtpy.MTCollection``
+  or a list of stations to ``Site``/``Sites``;
+  :func:`~pycsamt.transformers.to_mtpy` converts back to ``MT`` or
+  ``MTData``. Arrays and station metadata are copied directly, with no
+  intermediate EDI file. ``Site.from_mtpy``, ``Site.to_mtpy``,
+  ``Sites.from_mtpy`` and ``Sites.to_mtpy`` are method forms.
+* |Feature| ``to_sites`` and therefore ``ensure_sites`` accept MTpy
+  objects, so every :mod:`pycsamt.emtools` function takes an
+  ``MTData`` or ``MT`` directly.
+* |Build| ``pycsamt[mtpy]`` optional extra (``mtpy-v2``). Only
+  ``to_mtpy`` needs MTpy installed.
+
+Changed
+~~~~~~~
+
+* |Build| Python 3.9 is no longer supported: ``requires-python`` is
+  ``>=3.10``, the CI matrix is 3.10--3.13, and the NumPy, empymod and
+  ``typing_extensions`` markers for 3.9 are removed.
+
+Tests
+~~~~~
+
+* |Tests| ``test_mtpy_interop.py`` -- unit tests with stand-in MTpy
+  classes, plus round trips against the real ``mtpy-v2`` that are
+  skipped when it is not installed.
+
+----
+
 .. _changelog-2-6-5:
 
 2.6.5 |Feature| |Fix| |Enhancement| |Docs| |Build| |Tests|

@@ -1,7 +1,8 @@
 pycsamt.transformers
 ====================
 
-Data transformation utilities for J/EDI conversion and spectra workflows.
+Data transformation utilities for J/EDI conversion, spectra workflows,
+and conversion to and from MTpy v2 objects.
 
 .. automodule:: pycsamt.transformers
    :members:
@@ -15,4 +16,5 @@ Transformer Modules
 
    pycsamt.transformers._base
    pycsamt.transformers.jedi
+   pycsamt.transformers.mtpy_interop
    pycsamt.transformers.spectra

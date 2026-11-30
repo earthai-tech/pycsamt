@@ -668,7 +668,7 @@ def pseudosection_table(
             quantity=quantity,
         )
         periods = np.where(freq > 0, 1.0 / freq, np.nan)
-        for period, value in zip(periods, vals):
+        for period, value in zip(periods, vals, strict=False):
             if not np.isfinite(period) or not np.isfinite(value):
                 continue
             if quantity == "rho" and value <= 0:

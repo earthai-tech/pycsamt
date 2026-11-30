@@ -1454,7 +1454,7 @@ def _triangle_down_mesh_trace(
     vj: list[int] = []
     vk: list[int] = []
     vhover: list[str] = []
-    for x, y, z, h in zip(xs, ys, zs, hover):
+    for x, y, z, h in zip(xs, ys, zs, hover, strict=False):
         base = len(vx)
         vx.extend([x, x - half_width, x + half_width])
         vy.extend([y, y, y])
@@ -1492,7 +1492,7 @@ def _triangle_down_outline_trace(
     ly: list[float | None] = []
     lz: list[float | None] = []
     lhover: list[str | None] = []
-    for x, y, z, h in zip(xs, ys, zs, hover):
+    for x, y, z, h in zip(xs, ys, zs, hover, strict=False):
         loop_x = [x, x - half_width, x + half_width, x]
         loop_z = [z, z + height, z + height, z]
         lx.extend(loop_x + [None])
@@ -1661,7 +1661,7 @@ def _add_station_labels(
             yshift=clear_px,
             font=dict(size=9, color=color),
         )
-        for x, y, z, t in zip(xs, ys, zs, labels)
+        for x, y, z, t in zip(xs, ys, zs, labels, strict=False)
         if t is not None
     ]
     if not notes:

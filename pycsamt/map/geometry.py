@@ -107,7 +107,7 @@ def fit_strike(
         return vt[0] if singular[0] > 0 else None
     ref = directions[0]
     total = np.zeros(2)
-    for direction, weight in zip(directions, weights):
+    for direction, weight in zip(directions, weights, strict=False):
         if np.dot(direction, ref) < 0:
             direction = -direction
         total += direction * weight
@@ -143,7 +143,10 @@ def survey_uv(
     perp = np.array([-strike[1], strike[0]])
     u = centered @ strike
     v = centered @ perp
-    return {sid: (float(ui), float(vi)) for sid, ui, vi in zip(ids, u, v)}
+    return {
+        sid: (float(ui), float(vi))
+        for sid, ui, vi in zip(ids, u, v, strict=False)
+    }
 
 
 @dataclass(frozen=True)

@@ -125,7 +125,39 @@ def test_tem1d_matches_empymod_reference():
     ).real
 
     assert resp.method == "TEM1D"
-    assert np.allclose(resp.dBz_dt, ref, rtol=1e-6)
+    # empymod's impulse response is the switch-on dH_z/dt in A/m/s;
+    # the solver returns the step-off dB_z/dt in T/s = -mu0 * impulse.
+    mu0 = 4.0e-7 * np.pi
+    np.testing.assert_allclose(resp.dBz_dt, -mu0 * ref, rtol=1e-6)
+
+
+@pytest.mark.parametrize("rho", [10.0, 100.0, 1000.0])
+def test_tem1d_matches_ward_hohmann_closed_form(rho):
+    """Regression for the v2.7.0 units/sign fix.
+
+    Before v2.7.0 ``dBz_dt`` was empymod's switch-on dH_z/dt in
+    A m-1 s-1, a factor -mu0 from the documented step-off dB_z/dt in
+    T s-1. The closed-form central-loop step-off response of a
+    half-space (Ward & Hohmann, 1988) is
+
+        dB_z/dt = -(I rho / a^3) [3 erf(ta) - (2/sqrt(pi)) ta
+                  (3 + 2 ta^2) exp(-ta^2)],  ta = a sqrt(mu0 / (4 rho t)).
+    """
+    from scipy.special import erf
+
+    mu0 = 4.0e-7 * np.pi
+    a, current = 50.0, 2.0
+    t = np.logspace(-5, -2, 25)
+    resp = TEM1DForward(
+        times=t, loop_radius=a, moment=current * np.pi * a**2
+    ).run(LayeredModel(resistivity=[rho], thickness=[]))
+    ta = a * np.sqrt(mu0 / (4.0 * rho * t))
+    expected = -(current * rho / a**3) * (
+        3.0 * erf(ta)
+        - 2.0 / np.sqrt(np.pi) * ta * (3.0 + 2.0 * ta**2) * np.exp(-(ta**2))
+    )
+    assert np.all(resp.dBz_dt < 0.0)
+    np.testing.assert_allclose(resp.dBz_dt, expected, rtol=2e-4)
 
 
 def test_tem1d_halfspace_step_off_is_smooth_and_decaying():

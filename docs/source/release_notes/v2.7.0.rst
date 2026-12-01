@@ -114,6 +114,21 @@ paths with ``Site`` or ``EDIFile`` objects, for example
 ``[path, Site(...)]``; each item is now read on its own and the usual
 duplicate policy applies.
 
+TEM forward units |Fix| |Breaking|
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``TEM1DForward.dBz_dt`` returns the step-off
+:math:`\partial B_z/\partial t` in T s\ :sup:`-1`, as documented. Earlier
+versions returned the switch-on derivative of the magnetic field
+:math:`H_z` in A m\ :sup:`-1` s\ :sup:`-1`, which differs by the factor
+:math:`-\mu_0`. Field TDEM data, which :mod:`pycsamt.tdem` converts to
+:math:`\partial B_z/\partial t`, were therefore compared with predictions
+about :math:`10^{6}` times too large by the built-in TDEM inversion. The
+solver is now tested against the closed-form half-space response of Ward
+and Hohmann (1988). Synthetic TEM data sets and networks trained before
+2.7.0, including the ``tem1d-fcn-5layer-v1`` checkpoint, use the old
+scale and should be regenerated or retrained.
+
 Compatibility |Breaking| |Build|
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

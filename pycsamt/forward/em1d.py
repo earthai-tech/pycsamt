@@ -85,7 +85,7 @@ class ForwardResponse:
     dBz_dt : ndarray or None
         dBz/dt step-off response (n_times,) [T/s] for TEM.
     hz_freq : ndarray or None
-        Complex frequency-domain H_z (n_freq,) for TEM.
+        Complex frequency-domain H_z (n_freq,) [A/m] for TEM.
     model : LayeredModel or None
         The input model that produced this response.
     """
@@ -297,9 +297,10 @@ class TEM1DForward(_Base1DForward):
         *sign*, not just its accuracy, at several requested times. That
         implementation is gone; :mod:`empymod` is a peer-reviewed,
         independently validated EM modelling library built specifically
-        for this class of problem, and is verified byte-for-byte against
-        Ward & Hohmann (1988)'s own closed-form half-space dBz/dt formula
-        (their eq. 4.70) as part of this module's test suite.
+        for this class of problem. The returned ``dBz_dt`` is the
+        step-off dB_z/dt in T s⁻¹ and is
+        checked against the closed-form half-space response of Ward &
+        Hohmann (1988) in this module's test suite.
 
     The loop itself is represented as a small tangential electric bipole
     at the loop radius, scaled by the loop's circumference -- the same
@@ -397,14 +398,18 @@ class TEM1DForward(_Base1DForward):
 
         kwargs = self._empymod_kwargs(model)
 
-        # signal=0 (impulse response) is dBz/dt for a step-off source --
-        # standard LTI result: d/dt of the switch-off step equals minus
-        # the impulse response, and empymod returns that derivative
-        # directly (verified against Ward & Hohmann 1988 eq. 4.70).
-        dBz_dt = np.asarray(
+        # empymod with mrec=True returns the magnetic field H_z in A/m.
+        # Its impulse response (signal=0) is dH_z/dt for a switch-ON
+        # step; the switch-off derivative is its negative (LTI), and
+        # B_z = mu0 H_z in air. Hence dBz/dt(step-off) = -mu0 * impulse.
+        # Before v2.7.0 the impulse was returned unscaled (A m-1 s-1,
+        # wrong sign); checked against the closed form of Ward &
+        # Hohmann (1988) in test_forward_em1d.py.
+        h_impulse = np.asarray(
             empymod.bipole(freqtime=self.times, signal=0, **kwargs).real,
             dtype=float,
         )
+        dBz_dt = -MU0 * h_impulse
 
         hz_fd = np.asarray(
             empymod.bipole(

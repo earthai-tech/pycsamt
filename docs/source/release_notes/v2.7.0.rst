@@ -14,7 +14,10 @@ field QC tools for noisy surveys, impedance frames, station tables and
 an ATEXHG time-series reader, shortens the imports of the most used
 objects, documents the standalone ``pcsf`` package behind
 :mod:`pycsamt.format`, applies the agent review safeguards in the Agent
-Master chat, and requires Python 3.10 or newer. See the
+Master chat, and requires Python 3.10 or newer. It also corrects the
+physics-informed inverters, the TEM output scale and the research 3-D
+solver, as described below. Archived on Zenodo as DOI
+`10.5281/zenodo.24711821 <https://doi.org/10.5281/zenodo.24711821>`__. See the
 :ref:`full changelog entry <changelog-2-7-0>` for the complete list.
 
 MTpy v2 interoperability |Feature|
@@ -101,8 +104,8 @@ Scientific and I/O fixes |Fix|
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 ``MTBase.phase_tensor_params`` returned the phase-tensor azimuth and
-skew swapped; :math:`lpha` and :math:`eta` now follow Caldwell et
-al. (2004), with :math:`eta` folded into
+skew swapped; :math:`\alpha` and :math:`\beta` now follow Caldwell et
+al. (2004), with :math:`\beta` folded into
 :math:`(-45^\circ, 45^\circ]`. The same folding in :mod:`pycsamt.emtools`
 stops out-of-quadrant phases from flagging nearly every station of a
 noisy AMT survey as high skew. ``plot_topo_section`` pairs elevations
@@ -128,6 +131,61 @@ solver is now tested against the closed-form half-space response of Ward
 and Hohmann (1988). Synthetic TEM data sets and networks trained before
 2.7.0, including the ``tem1d-fcn-5layer-v1`` checkpoint, use the old
 scale and should be regenerated or retrained.
+
+``TEM1DForward`` also models a linear current turn-off: with
+``ramp_time`` :math:`\tau`, the response is the step-off derivative
+averaged over the ramp, which lowers the early-time amplitude. It agrees
+with the integrated closed-form half-space response to :math:`10^{-4}`
+for ramps up to 0.1 ms, and the built-in TDEM inversion reads the ramp
+from its ``backend_options``.
+
+Physics-informed inversion |Fix| |Breaking| |Enhancement|
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The differentiable 1-D MT recursion used by ``PINNInverter1D/2D/3D`` and
+the hybrid inverters evaluated :math:`\tanh(\mathrm{i}\gamma d)` instead
+of :math:`\tanh(\gamma d)` in every layer. Half-space responses were
+right, layered ones were not -- by up to a factor 7 in apparent
+resistivity -- so these inverters fitted data with the wrong physics.
+The PyTorch and TensorFlow kernels now reproduce ``MT1DForward`` to
+:math:`10^{-14}`; results computed with earlier versions should be
+recomputed.
+
+The data loss of the same inverters now weights each apparent-resistivity
+and phase residual by its inverse variance, propagated from the impedance
+errors and floored at 5 % and 3 degrees like the deterministic backends.
+The weights have unit mean, so data with equal errors give the previous
+loss, and ``weighting="uniform"`` restores it for all data. On synthetic
+data with a third of the values corrupted and flagged by large errors,
+the weighted fit reproduces the clean response to 0.003 in
+:math:`\log_{10}\rho_a`, against 0.23 without weights.
+
+3-D research solver |Fix|
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``MT3DAdapter`` now adds air cells above the surface and imposes the
+plane wave at the top of the air, so galvanic charges at lateral
+contrasts can change the surface electric field. The previous version
+imposed the plane-wave field on the surface itself: exact over a 1-D
+earth, where both analytic benchmarks passed, but blind to most of the
+response of 3-D structure. Above a shallow conductive prism it now
+reproduces the galvanic response computed by compiled ModEM on the same
+grid.
+
+Desktop licences and updates |Feature|
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The desktop application stays free for teaching and research. When the
+30-day trial ends, a panel asks students and researchers for their
+institutional email; the pyCSAMT licence service checks the domain, signs a
+one-year key and emails it, and the user pastes it into the same panel.
+Anyone without an institutional address emails the author from the panel and
+receives a key within 48 hours. Keys remain verified offline.
+
+New releases are announced by a status-bar button. The installer downloads in
+the background, is checked against the published checksums, and installs only
+when the user chooses: at once, after the usual save prompts, or when the app
+is closed. See :doc:`/applications/desktop/licensing_and_updates`.
 
 Compatibility |Breaking| |Build|
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

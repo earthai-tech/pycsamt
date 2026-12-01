@@ -33,17 +33,18 @@ Latest release
 
 .. _changelog-latest:
 
-**2.7.0** — *2026-11-30* — an interoperability and housekeeping
+**2.7.0** — *2026-11-30* — an interoperability and correctness
 release. pyCSAMT reads and writes MTpy v2 station objects in memory
 (:func:`~pycsamt.transformers.from_mtpy`,
 :func:`~pycsamt.transformers.to_mtpy`), and every
 :mod:`pycsamt.emtools` function accepts an ``MTData`` directly. The
-most used objects can be imported from their second-level package, and
-the PCSF pages document the standalone ``pcsf`` package. Field QC for
-noisy surveys, impedance frames, station tables and an ATEXHG reader
-are new; the phase-tensor azimuth/skew swap, the Agent Master chat
-review gate and a ``to_sites`` bug that dropped paths from mixed lists
-are fixed. Python 3.10 or newer is required.
+physics-informed inverters weight data by their errors and use a
+corrected layered-earth recursion, ``TEM1DForward`` returns the
+step-off :math:`\partial B_z/\partial t` in T/s and models a turn-off
+ramp, and the research 3-D solver gains an air layer that captures
+galvanic effects. Field QC, impedance frames, station tables, an
+ATEXHG reader and shorter imports are new. Python 3.10 or newer is
+required. DOI `10.5281/zenodo.24711821 <https://doi.org/10.5281/zenodo.24711821>`__.
 :ref:`Full 2.7.0 entry <changelog-2-7-0>` · :ref:`Release notes
 <release_v2_7_0>`.
 

@@ -12,9 +12,7 @@ authors:
     email: etanoyau@gmail.com
 version: 2.7.0
 date-released: 2026-11-30
-# TODO(2.7.0): once v2.7.0 is archived as a new version of concept
-# 10.5281/zenodo.5542660, set `doi` to its record and add an identifier.
-doi: "10.5281/zenodo.24596014"
+doi: "10.5281/zenodo.24711821"
 url: "https://pycsamt.org"
 repository-code: "https://github.com/earthai-tech/pycsamt"
 license: LGPL-3.0-or-later
@@ -22,6 +20,9 @@ identifiers:
   - type: doi
     value: "10.5281/zenodo.5542660"
     description: "Concept DOI: resolves to the latest archived version."
+  - type: doi
+    value: "10.5281/zenodo.24711821"
+    description: "Archived snapshot of version v2.7.0 on Zenodo."
   - type: doi
     value: "10.5281/zenodo.24596014"
     description: "Archived snapshot of version v2.6.5 on Zenodo."

@@ -78,6 +78,7 @@ extensions = [
     "public_api_catalog",  # grouped public modules/classes/functions tables
     "code_dropdown",  # accessible collapsible long-source listings
     "guide_toc_accordion",  # collapsible sub-branches on pycsamt-guide-toc
+    "release_index",  # searchable release-notes index (release_notes/)
 ]
 
 # -- sphinx-copybutton -----------------------------------------------------
@@ -375,7 +376,7 @@ _SIDEBAR_PLAIN = ["page-toc", "edit-this-page"]
 # empty -- the theme would drop the sidebar entirely. Carrying the support card
 # keeps the column, which is why they are listed here rather than left to the
 # structural test below.
-_SUPPORT_ON_HEADINGLESS = {"glossary"}
+_SUPPORT_ON_HEADINGLESS = {"glossary", "release_notes/index"}
 
 
 def _has_guide_outline(doctree):

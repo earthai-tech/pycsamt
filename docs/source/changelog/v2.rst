@@ -24,7 +24,8 @@ documentation follows the standalone ``pcsf`` package, and Python 3.10
 or newer is required. Field QC for noisy surveys, impedance frames,
 station tables and the ATEXHG time-series reader are new, and the
 phase-tensor skew and azimuth, the Agent Master chat safeguards, EDI
-writing, topography sections and ModEM grids are fixed.
+writing, topography sections and ModEM grids are fixed. Archived on
+Zenodo as DOI `10.5281/zenodo.24711821 <https://doi.org/10.5281/zenodo.24711821>`__.
 
 Added
 ~~~~~
@@ -68,6 +69,53 @@ Added
   ``MTData`` or ``MT`` directly.
 * |Build| ``pycsamt[mtpy]`` optional extra (``mtpy-v2``). Only
   ``to_mtpy`` needs MTpy installed.
+* |Feature| ``TEM1DForward(ramp_time=...)`` models a linear current
+  turn-off of the given duration: the step-off derivative averaged over
+  the ramp, integrated with Gauss--Legendre nodes in log-time. It agrees
+  with the integrated closed-form half-space response of Ward and
+  Hohmann (1988) to :math:`10^{-4}` for ramps up to 0.1 ms. The built-in
+  TDEM inversion reads it from ``backend_options["ramp_time"]`` and
+  records it in the result metadata.
+* |Enhancement| The physics-informed and hybrid inverters
+  (``PINNInverter1D/2D/3D``, ``HybridInverter1D/2D/3D``) weight each
+  apparent-resistivity and phase residual by its inverse variance,
+  propagated from the impedance errors and floored at 5 % and
+  3 degrees as in the deterministic backends (``weighting="errors"``,
+  ``error_floor``, ``phase_error_floor``). The weights are scaled to unit
+  mean, so data with equal errors reproduce the previous loss exactly;
+  ``weighting="uniform"`` restores the previous behaviour for all data.
+  ``SiteObs1D``/``SiteObs2D`` carry the propagated errors. The 2-D and
+  3-D inverters expose ``data_weights()`` and ``frequencies`` (the
+  common grid), and all physics-informed inverters
+  ``normalized_rms()``, the misfit normalized by the floored errors.
+* |Feature| pyCSAMT Desktop: when the 30-day trial ends, students and
+  researchers receive a free one-year licence by entering their
+  institutional email; a licence service on pycsamt.org
+  (``netlify/functions/academic-license.mjs``) checks the domain against
+  the world-universities list and academic suffixes, signs the key and
+  emails it. Others request a key from the author from the same panel
+  (reply within 48 hours). Keys are still verified offline.
+* |Feature| pyCSAMT Desktop announces new releases (checked at most once a
+  day, in the background) with a status-bar button; the installer downloads
+  in the background, is verified against the release's ``SHA256SUMS.txt``,
+  and installs when the user chooses -- at once, after the usual quit
+  prompts, or when the app is closed. **Settings ▸ Check for Updates…**
+  and an automatic-check toggle are added; ``PYCSAMT_NO_UPDATE_CHECK=1``
+  disables the check.
+* |Enhancement| The desktop Help panel's "New in" section follows the
+  running version and lists the 2.7 changes.
+* |Feature| ``pycsamt forward run --solver tem`` gains ``--times``,
+  ``--n-times``, ``--loop-radius`` and ``--ramp-time``.
+* |Docs| New desktop page :doc:`/applications/desktop/licensing_and_updates`,
+  with licence and update entries in the troubleshooting guide; the
+  desktop demo video on the Desktop page and in the README.
+* |Docs| The release notes index lists every release with its date,
+  badges and summary in a searchable, scrolling list built from the notes
+  themselves, and keeps the support sidebar. The home page code session is
+  a terminal that types each example in place without moving the layout.
+* |Docs| :doc:`/user_guide/ai_inversion/pinn_2d` works through error
+  weighting on the Broken Hill stations; the WILLY smoke test and the
+  PINN agent example are regenerated with the corrected recursion.
 * |Docs| User-guide page :doc:`../user_guide/mtpy_interop`, worked on
   the Broken Hill survey with real MTpy 2.1.4 output.
 
@@ -104,6 +152,30 @@ Fixed
   Networks trained on TEM data generated before 2.7.0, such as the
   ``tem1d-fcn-5layer-v1`` checkpoint, expect the old scale and must be
   retrained.
+* |Fix| |Breaking| The differentiable 1-D MT recursion of the
+  physics-informed and hybrid inverters (PyTorch and TensorFlow
+  kernels) evaluated :math:`\tanh(\mathrm{i}\gamma_l d_l)` instead of
+  :math:`\tanh(\gamma_l d_l)`. Half-space responses were correct, but
+  layered responses were wrong by up to a factor 7 in apparent
+  resistivity and more than 100 degrees in phase, so these inverters
+  fitted data with the wrong physics and converged poorly. Both kernels
+  now match ``MT1DForward`` to :math:`10^{-14}`, with a complex
+  :math:`\tanh` that stays finite in thick layers. PINN and hybrid
+  results computed before 2.7.0 should be recomputed.
+* |Fix| ``MT3DAdapter`` (research 3-D Yee solver) adds air cells above
+  the surface and imposes the plane wave at the top of the air. It
+  imposed the plane-wave electric field along the surface itself, which
+  is exact over a 1-D earth -- both analytic benchmarks passed -- but
+  suppresses the galvanic charges of 3-D structure: above a shallow
+  10 Ohm m prism in 100 Ohm m it gave 0.86 of the background apparent
+  resistivity, against 0.16 from compiled ModEM on the same grid. Side
+  boundaries now use the exact layered-earth profile of each column
+  instead of a one-layer exponential.
+* |Fix| ``pycsamt forward run --solver tem`` passed the frequency grid
+  (0.001 to 10,000 Hz) to ``TEM1DForward`` as times in seconds; it now
+  samples ``--times``. JSON output keeps full float precision (it was
+  rounded to 10 decimal places, which printed TEM values as ``-0.0``),
+  and an empty ``--thicknesses ""`` gives a half-space.
 * |Fix| Agent Master chat: the safeguards of the agent API now apply in
   the chat. The orchestrator cross-check runs on the workflow the chat
   picks (a disagreement with the keyword route adds a risk flag); a plan
@@ -178,6 +250,12 @@ Tests
   against its defining module and imports every package cold in a
   fresh interpreter to catch circular imports;
   ``test_to_sites_mixed_sequence.py`` covers the ``to_sites`` fix.
+* |Tests| ``test_pinn_error_weighting.py`` checks error propagation,
+  the weights, the recursion against ``MT1DForward`` and that flagged
+  corrupted data no longer bias a PINN fit; the TEM tests check the
+  ramp against the integrated closed form; a conductive-prism test
+  checks the galvanic response of ``MT3DAdapter`` (it fails on the
+  2.6 solver).
 
 ----
 

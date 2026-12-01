@@ -296,6 +296,22 @@ Inversion algorithms and rock physics
 
 ----
 
+Related open-source software
+----------------------------
+
+.. [Kirkby2019] Kirkby, A., Zhang, F., Peacock, J., Hassan, R., Duan, J.
+   (2019).
+   The MTPy software package for magnetotelluric data analysis and
+   visualisation.
+   *Journal of Open Source Software*, 4(37), 1358.
+   https://doi.org/10.21105/joss.01358
+
+.. [MTpyV2] Kirkby, A., Zhang, F., Hassan, R., Krieger, L., Thiel, S.,
+   Peacock, J. MTpy v2 (version 2.1.4 used in this documentation).
+   https://github.com/MTgeophysics/mtpy-v2
+
+----
+
 Data standards
 ---------------
 
@@ -348,3 +364,18 @@ relevant paper below if you reuse this data beyond exploring pyCSAMT itself.
 
    (Field dataset: ``data/CSAMT/`` — see the README there for survey
    details.)
+
+.. [AlQahtani2026] AlQahtani, Y., Özaydın, S., Chatzaras, V., Rey, P.F.,
+   Passos, T. (2026).
+   Why does the Broken Hill deposit sit in resistive crust?
+   Magnetotelluric evidence for metamorphic decoupling of a world-class
+   mineral system.
+   *Journal of Geophysical Research: Solid Earth*, 131, e2026JB035666.
+   https://doi.org/10.1029/2026JB035666
+
+.. [AlQahtani2026data] AlQahtani, Y., Özaydın, S., Chatzaras, V.,
+   Rey, P.F., Passos, T. (2026).
+   Open data for the article titled "Why does the Broken Hill deposit sit
+   in resistive crust? Magnetotelluric evidence for metamorphic decoupling
+   of a world-class mineral system" [data set]. Zenodo, CC BY.
+   https://doi.org/10.5281/zenodo.21272106

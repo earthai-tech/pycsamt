@@ -3,7 +3,7 @@
 MTpy v2 Interoperability
 ========================
 
-MTpy v2 [#mtpy]_ and pyCSAMT both read magnetotelluric
+MTpy v2 [Kirkby2019]_ [MTpyV2]_ and pyCSAMT both read magnetotelluric
 :term:`transfer function`\ s, and a project often needs the two side by
 side: MTpy's station objects for its own plots, model files and
 coordinate tools, pyCSAMT's processing, QC and inversion workflows for
@@ -39,9 +39,9 @@ has to construct MTpy objects and raises an :class:`ImportError` that
 names the extra when MTpy is missing.
 
 The examples on this page use the Broken Hill survey shipped in
-``data/MT/broken-hill/edis`` (21 broadband stations; AlQahtani et al.,
-2026, https://doi.org/10.1029/2026JB035666, released under CC BY,
-https://doi.org/10.5281/zenodo.21272106). They were run with MTpy 2.1.4
+``data/MT/broken-hill/edis`` (21 broadband stations of
+[AlQahtani2026]_, released under CC BY as [AlQahtani2026data]_). They
+were run with MTpy 2.1.4
 from the repository root, as one interactive session.
 
 Reading a Station
@@ -365,11 +365,5 @@ See Also
 * :doc:`data_loading` -- reading EDI and EMTF XML files directly.
 * :doc:`../api/transformers` -- API reference for
   ``pycsamt.transformers.mtpy_interop``.
-
-.. rubric:: References
-
-.. [#mtpy] Kirkby, A., Zhang, F., Peacock, J., Hassan, R., and Duan, J.:
-   The MTPy software package for magnetotelluric data analysis and
-   visualisation, Journal of Open Source Software, 4, 1358,
-   https://doi.org/10.21105/joss.01358, 2019. MTpy v2 source code:
-   https://github.com/MTgeophysics/mtpy-v2.
+* :doc:`../references` -- full citations for the software and data used
+  on this page.

@@ -288,8 +288,8 @@ version you used — v2.7.0 is archived as
 ```bibtex
 @software{pycsamt_v2_7_0,
   author    = {Kouadio, Kouao Laurent},
-  title     = {pyCSAMT v2.7.0: an open framework for reproducible
-               electromagnetic geophysics},
+  title     = {pyCSAMT v2.7: an open framework for electromagnetic
+               geophysics},
   year      = {2026},
   version   = {2.7.0},
   publisher = {Zenodo},

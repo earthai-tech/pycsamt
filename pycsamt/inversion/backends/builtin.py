@@ -541,6 +541,7 @@ class Builtin1DBackend(BaseInversionBackend):
             moment=float(opts.get("moment", 1.0)),
             n_freqs=int(opts.get("n_freqs", 32)),
             n_lam=int(opts.get("n_lam", 48)),
+            ramp_time=float(opts.get("ramp_time", 0.0)),
         )
 
         def residual(params: np.ndarray) -> np.ndarray:
@@ -617,6 +618,7 @@ class Builtin1DBackend(BaseInversionBackend):
                 "tdem_options": {
                     "loop_radius": fwd.loop_radius,
                     "moment": fwd.moment,
+                    "ramp_time": fwd.ramp_time,
                     "n_freqs": fwd.n_freqs,
                     "n_lam": fwd.n_lam,
                 },

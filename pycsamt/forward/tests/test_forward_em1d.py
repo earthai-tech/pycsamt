@@ -160,6 +160,66 @@ def test_tem1d_matches_ward_hohmann_closed_form(rho):
     np.testing.assert_allclose(resp.dBz_dt, expected, rtol=2e-4)
 
 
+def _ward_hohmann_step_off(t, rho, a, current):
+    """Closed-form central-loop step-off dB_z/dt of a half-space."""
+    from scipy.special import erf
+
+    mu0 = 4.0e-7 * np.pi
+    ta = a * np.sqrt(mu0 / (4.0 * rho * t))
+    return -(current * rho / a**3) * (
+        3.0 * erf(ta)
+        - 2.0 / np.sqrt(np.pi) * ta * (3.0 + 2.0 * ta**2)
+        * np.exp(-(ta**2))
+    )
+
+
+@pytest.mark.parametrize("rho", [10.0, 100.0, 1000.0])
+@pytest.mark.parametrize("tau", [1e-6, 1e-5, 1e-4])
+def test_tem1d_linear_ramp_matches_closed_form_average(rho, tau):
+    """A linear turn-off of duration tau averages the step-off
+    derivative over [t, t + tau]; the reference integrates the Ward
+    & Hohmann (1988) closed form adaptively, independently of
+    empymod."""
+    from scipy.integrate import quad
+
+    a, current = 50.0, 2.0
+    t = np.logspace(-5, -2, 13)
+    resp = TEM1DForward(
+        times=t,
+        loop_radius=a,
+        moment=current * np.pi * a**2,
+        ramp_time=tau,
+    ).run(LayeredModel(resistivity=[rho], thickness=[]))
+    expected = np.array([
+        quad(_ward_hohmann_step_off, ti, ti + tau,
+             args=(rho, a, current), epsrel=1e-12, limit=200)[0] / tau
+        for ti in t
+    ])
+    assert np.all(resp.dBz_dt < 0.0)
+    np.testing.assert_allclose(resp.dBz_dt, expected, rtol=1e-4)
+
+
+def test_tem1d_ramp_reduces_early_time_amplitude_only():
+    times = np.logspace(-5, -2, 13)
+    model = LayeredModel(resistivity=[100.0], thickness=[])
+    step = TEM1DForward(times=times).run(model).dBz_dt
+    ramp = TEM1DForward(times=times, ramp_time=1e-4).run(model).dBz_dt
+    tiny = TEM1DForward(times=times, ramp_time=1e-10).run(model).dBz_dt
+    # A ramp lowers the early-time amplitude. At late time, where
+    # dB/dt ~ t**-2.5, the ramp average differs from the step-off
+    # by about 2.5 * tau / (2 t) = 1.25 % at t = 10 ms.
+    assert abs(ramp[0]) < 0.5 * abs(step[0])
+    assert ramp[-1] / step[-1] == pytest.approx(1.0 - 0.0125, abs=1e-3)
+    # tau -> 0 recovers the step-off within empymod's accuracy.
+    np.testing.assert_allclose(tiny, step, rtol=5e-5)
+
+
+@pytest.mark.parametrize("bad", [-1e-5, np.inf, np.nan])
+def test_tem1d_invalid_ramp_raises(bad):
+    with pytest.raises(ValueError):
+        TEM1DForward(times=[1e-4], ramp_time=bad)
+
+
 def test_tem1d_halfspace_step_off_is_smooth_and_decaying():
     """A simple half-space's central-loop step-off response must decay
     smoothly and stay single-signed.

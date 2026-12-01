@@ -1086,6 +1086,27 @@ def test_builtin_tdem_1d_inversion_smoke(tmp_path):
     assert np.isfinite(result.rms)
 
 
+def test_builtin_tdem_inversion_uses_ramp_time(tmp_path):
+    """Ramped data fitted with the same ramp reach the true model's
+    misfit; the ramp is recorded in the result metadata."""
+    times = np.logspace(-5, -3, 8)
+    true_model = LayeredModel([80.0, 300.0], [120.0])
+    fwd_options = {"loop_radius": 25.0, "ramp_time": 2e-5}
+    response = TEM1DForward(times=times, **fwd_options).run(true_model)
+    inv = TDEM1DInversion(
+        {"times": times, "values": response.dBz_dt},
+        n_layers=2,
+        starting_model=StartingModel([80.0, 300.0], [120.0]),
+        max_iter=3,
+        backend_options=fwd_options,
+        workdir=str(tmp_path / "tdem_ramp"),
+    )
+    result = inv.run()
+    opts = result.metadata["tdem_options"]
+    assert opts["ramp_time"] == pytest.approx(2e-5)
+    assert result.rms < 1e-3
+
+
 def test_builtin_2d_stitched_profile_and_exports(tmp_path):
     import json
     import zipfile

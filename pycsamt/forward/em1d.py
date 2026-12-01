@@ -12,7 +12,8 @@ Three EM methods are provided, all using the same
     MT/AMT/CSAMT far-field training data.
 
 ``TEM1DForward``
-    Central-loop time-domain EM (step-off waveform).  Delegates the
+    Central-loop time-domain EM (step-off waveform, or a linear
+    turn-off ramp of given duration).  Delegates the
     Hankel/Fourier transform to :mod:`empymod`'s validated digital
     linear filters rather than a hand-rolled quadrature.
 
@@ -56,6 +57,9 @@ __all__ = [
 
 # Physical constants
 MU0: float = 4.0e-7 * np.pi  # H/m — magnetic permeability of free space
+
+# Gauss-Legendre nodes for the TEM ramp average (see TEM1DForward).
+_RAMP_NODES: int = 8
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -281,8 +285,8 @@ class MT1DForward(_Base1DForward):
 
 
 class TEM1DForward(_Base1DForward):
-    """
-    1-D central-loop TEM forward solver (step-off waveform).
+    r"""
+    1-D central-loop TEM forward solver (step-off or linear ramp).
 
     Computes the vertical magnetic field via :mod:`empymod`'s validated
     digital-linear-filter Hankel and Fourier transforms
@@ -311,8 +315,8 @@ class TEM1DForward(_Base1DForward):
     Parameters
     ----------
     times : array-like
-        Measurement times [s] for the step-off response.
-        Typical range: 1e-6 – 1e-2 s.
+        Measurement times [s], counted from the end of the
+        current turn-off. Typical range: 1e-6 – 1e-2 s.
     loop_radius : float
         Transmitter loop radius [m].  Default 50 m.
     moment : float
@@ -322,6 +326,38 @@ class TEM1DForward(_Base1DForward):
         :class:`pycsamt.inversion.backends.builtin.Builtin1DBackend`,
         which threads ``backend_options`` straight through) do not break;
         :mod:`empymod`'s own filters pick their resolution automatically.
+    ramp_time : float, default 0.0
+        Duration :math:`\tau` [s] of a linear current turn-off
+        that ends at :math:`t = 0`. ``0`` gives the ideal
+        step-off response.
+
+    Raises
+    ------
+    ValueError
+        If *ramp_time* is negative or not finite.
+
+    Notes
+    -----
+    A linear ramp is a uniform superposition of step-offs
+    delayed over :math:`[-\tau, 0]`. By linearity the measured
+    response is the step-off derivative averaged over the ramp,
+
+    .. math::
+
+        \frac{\partial B_z}{\partial t}\bigg|_\tau(t)
+        = \frac{1}{\tau}\int_t^{t+\tau}
+          \frac{\partial B_z^{\mathrm{off}}}{\partial t}(u)\,
+          \mathrm{d}u
+        = \frac{B_z^{\mathrm{off}}(t+\tau)
+          - B_z^{\mathrm{off}}(t)}{\tau},
+
+    where :math:`B_z^{\mathrm{off}}` is the step-off field. The
+    integral is evaluated with an 8-point Gauss--Legendre rule
+    in :math:`\ln u`, where the step-off derivative is smooth;
+    subtracting the two fields would lose digits when
+    :math:`\tau \ll t`. The response tends to the step-off
+    derivative as :math:`\tau \to 0`. Receiver filters and
+    other system responses are not modelled.
 
     References
     ----------
@@ -340,10 +376,17 @@ class TEM1DForward(_Base1DForward):
         moment: float = 1.0,
         n_freqs: int = 64,
         n_lam: int = 100,
+        ramp_time: float = 0.0,
     ):
         self.times = np.asarray(times, dtype=float)
         self.loop_radius = float(loop_radius)
         self.moment = float(moment)
+        ramp_time = float(ramp_time)
+        if not (np.isfinite(ramp_time) and ramp_time >= 0.0):
+            raise ValueError(
+                f"ramp_time must be finite and >= 0; got {ramp_time}."
+            )
+        self.ramp_time = ramp_time
         self.n_freqs = n_freqs
         self.n_lam = n_lam
         # Frequency grid for the (informational) hz_freq field only --
@@ -405,11 +448,30 @@ class TEM1DForward(_Base1DForward):
         # Before v2.7.0 the impulse was returned unscaled (A m-1 s-1,
         # wrong sign); checked against the closed form of Ward &
         # Hohmann (1988) in test_forward_em1d.py.
-        h_impulse = np.asarray(
-            empymod.bipole(freqtime=self.times, signal=0, **kwargs).real,
-            dtype=float,
-        )
-        dBz_dt = -MU0 * h_impulse
+        if self.ramp_time > 0.0:
+            # Ramp average of the step-off derivative (see Notes):
+            # Gauss-Legendre nodes in ln(u) on [t, t + tau].
+            tau = self.ramp_time
+            x, w = np.polynomial.legendre.leggauss(_RAMP_NODES)
+            lo = np.log(self.times)[:, None]
+            half = 0.5 * (np.log(self.times + tau)[:, None] - lo)
+            u = np.exp(lo + half * (x + 1.0))
+            h_impulse = np.asarray(
+                empymod.bipole(
+                    freqtime=u.ravel(), signal=0, **kwargs
+                ).real,
+                dtype=float,
+            ).reshape(u.shape)
+            step_off = -MU0 * h_impulse
+            dBz_dt = (half * w * step_off * u).sum(axis=1) / tau
+        else:
+            h_impulse = np.asarray(
+                empymod.bipole(
+                    freqtime=self.times, signal=0, **kwargs
+                ).real,
+                dtype=float,
+            )
+            dBz_dt = -MU0 * h_impulse
 
         hz_fd = np.asarray(
             empymod.bipole(

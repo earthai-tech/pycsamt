@@ -1,8 +1,11 @@
 {
   "name": "pycsamt-docs-build",
   "private": true,
-  "description": "Node manifest used only by Netlify to install docs build plugins (see netlify.toml); not part of the Python package.",
+  "description": "Node manifest used only by Netlify: docs build plugins and the academic-licence function (see netlify.toml); not part of the Python package.",
   "devDependencies": {
     "netlify-plugin-cache": "^1.0.0"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0"
   }
 }

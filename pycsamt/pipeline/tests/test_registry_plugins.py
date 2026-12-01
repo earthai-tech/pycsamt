@@ -5,7 +5,7 @@ Implementation:     :mod:`pycsamt.pipeline._registry` (register_step /
                      unregister_step), :mod:`pycsamt.pipeline._plugins`
                      (discover_plugins)
 
-These tests never touch the 47 built-in steps — see
+These tests never touch the built-in steps — see
 :class:`~pycsamt.pipeline.tests.test_pipeline.TestStepRegistry` for the
 built-in registry invariants, which must stay unaffected by anything here.
 """

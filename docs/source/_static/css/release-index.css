@@ -1,0 +1,181 @@
+/* pyCSAMT — release-notes index (see _ext/release_index.py). */
+.pyc-rn {
+  margin: 1.2rem 0 2rem;
+}
+
+.pyc-rn a,
+.pyc-rn a:hover {
+  text-decoration: none;
+  color: inherit;
+}
+
+/* Latest release */
+.pyc-rn-featured {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem 1rem;
+  padding: 1.15rem 1.3rem;
+  border: 1px solid var(--pst-color-border);
+  border-left: 4px solid var(--pyc-orange, var(--pst-color-primary));
+  border-radius: 10px;
+  background: var(--pst-color-surface);
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.pyc-rn-featured:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  transform: translateY(-1px);
+}
+
+.pyc-rn-kicker {
+  grid-column: 1 / -1;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pyc-orange, var(--pst-color-primary));
+}
+
+.pyc-rn-featured-version {
+  font-size: 1.45rem;
+  font-weight: 700;
+}
+
+.pyc-rn-featured .pyc-rn-date {
+  align-self: center;
+}
+
+.pyc-rn-featured .pyc-rn-badges,
+.pyc-rn-featured .pyc-rn-summary,
+.pyc-rn-featured .pyc-rn-more {
+  grid-column: 1 / -1;
+}
+
+.pyc-rn-more {
+  font-weight: 600;
+  color: var(--pst-color-primary);
+}
+
+/* Filter row */
+.pyc-rn-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin: 1.4rem 0 0.5rem;
+}
+
+.pyc-rn-filter {
+  flex: 1;
+  max-width: 22rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--pst-color-border);
+  border-radius: 8px;
+  background: var(--pst-color-background);
+  color: var(--pst-color-text-base);
+  font-size: 0.9rem;
+}
+
+.pyc-rn-count {
+  font-size: 0.82rem;
+  color: var(--pst-color-text-muted);
+}
+
+/* Scrolling list of earlier releases */
+.pyc-rn-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 30rem;
+  overflow-y: auto;
+  border: 1px solid var(--pst-color-border);
+  border-radius: 10px;
+  scrollbar-width: thin;
+}
+
+.pyc-rn-list > li {
+  margin: 0;
+  border-bottom: 1px solid var(--pst-color-border);
+}
+
+.pyc-rn-list > li:last-child {
+  border-bottom: 0;
+}
+
+.pyc-rn-item {
+  display: grid;
+  grid-template-columns: 5.2rem 6.6rem 1fr;
+  gap: 0.2rem 0.9rem;
+  align-items: baseline;
+  padding: 0.7rem 1rem;
+  transition: background 0.12s ease;
+}
+
+.pyc-rn-item:hover {
+  background: color-mix(in srgb, var(--pst-color-primary) 7%, transparent);
+}
+
+.pyc-rn-version {
+  font-family: var(--pst-font-family-monospace);
+  font-weight: 700;
+}
+
+.pyc-rn-date {
+  font-size: 0.82rem;
+  color: var(--pst-color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pyc-rn-item .pyc-rn-badges {
+  justify-self: start;
+}
+
+.pyc-rn-item .pyc-rn-summary {
+  grid-column: 1 / -1;
+  font-size: 0.88rem;
+  color: var(--pst-color-text-muted);
+}
+
+.pyc-rn-summary {
+  line-height: 1.5;
+}
+
+.pyc-rn-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.pyc-rn-badge,
+.pyc-rn-status {
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.5;
+  border: 1px solid var(--pst-color-border);
+  color: var(--pst-color-text-muted);
+}
+
+.pyc-rn-feature { color: #1a7f37; border-color: #1a7f3766; }
+.pyc-rn-enhancement { color: #0969da; border-color: #0969da66; }
+.pyc-rn-fix { color: #9a6700; border-color: #9a670066; }
+.pyc-rn-breaking, .pyc-rn-api-change { color: #cf222e; border-color: #cf222e66; }
+html[data-theme="dark"] .pyc-rn-feature { color: #3fb950; }
+html[data-theme="dark"] .pyc-rn-enhancement { color: #58a6ff; }
+html[data-theme="dark"] .pyc-rn-fix { color: #d29922; }
+html[data-theme="dark"] .pyc-rn-breaking,
+html[data-theme="dark"] .pyc-rn-api-change { color: #f85149; }
+
+.pyc-rn-empty {
+  margin-top: 0.6rem;
+  color: var(--pst-color-text-muted);
+}
+
+@media (max-width: 640px) {
+  .pyc-rn-item {
+    grid-template-columns: 4.6rem 1fr;
+  }
+  .pyc-rn-item .pyc-rn-badges {
+    grid-column: 1 / -1;
+  }
+}

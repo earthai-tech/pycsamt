@@ -23,6 +23,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 
 from pycsamt.app.desktop.licensing import manager as manager_mod
 from pycsamt.app.desktop.licensing import signing
+from pycsamt.app.desktop.licensing.academic import ActivationResult
 from pycsamt.app.desktop.licensing.interfaces import LicenseStatus
 from pycsamt.app.desktop.licensing.manager import (
     OfflineLicenseManager,
@@ -44,8 +45,44 @@ class _FakeSettings:
         pass
 
 
+THIS_MACHINE = "AAAA-BBBB-CCCC-DDDD"
+
+
 @pytest.fixture()
-def signed_key(monkeypatch):
+def online(monkeypatch):
+    """Stub of the licence service's activation endpoint.
+
+    Set ``online.result`` to an ``ActivationResult`` to answer with it;
+    by default it binds the key like the service does, using the test
+    keypair. ``online.calls`` records each call.
+    """
+
+    class _Online:
+        calls: list = []
+        result = None
+        signer = None
+
+        def __call__(self, key, *, machine=None, **kw):
+            self.calls.append((key, machine))
+            if self.result is not None:
+                return self.result
+            lic = signing.verify_and_parse(key)
+            return ActivationResult(
+                "activated", "ok",
+                self.signer(customer=lic.customer,
+                            expires_at=lic.expires_at,
+                            features=lic.features, machine=machine),
+            )
+
+    stub = _Online()
+    stub.calls = []
+    monkeypatch.setattr(manager_mod, "activate_online", stub)
+    monkeypatch.setattr(manager_mod, "machine_id", lambda: THIS_MACHINE)
+    return stub
+
+
+@pytest.fixture()
+def signed_key(monkeypatch, online):
     priv = Ed25519PrivateKey.generate()
     pub = priv.public_key()
     raw = pub.public_bytes(
@@ -59,6 +96,7 @@ def signed_key(monkeypatch):
         sig = priv.sign(payload_bytes)
         return signing.encode_license_key(payload_bytes, sig)
 
+    online.signer = _make
     return _make
 
 
@@ -77,7 +115,9 @@ def test_activate_with_valid_key_persists_and_reports_licensed(signed_key):
     assert result == LicenseStatus.LICENSED
     assert mgr.status() == LicenseStatus.LICENSED
     assert mgr.trial_state() is None
-    assert settings.value("license/key") == key
+    # The stored key is the one bound to this computer online.
+    stored = settings.value("license/key")
+    assert signing.verify_and_parse(stored).machine == THIS_MACHINE
 
 
 def test_activate_with_garbage_key_reports_invalid_and_does_not_persist():
@@ -141,3 +181,89 @@ def test_get_default_manager_returns_the_same_instance(monkeypatch):
         assert len(built) == 1
     finally:
         manager_mod._default_manager = None
+
+
+# --------------------------------------------------- machine-bound keys
+def test_key_bound_to_this_machine_activates(signed_key):
+    mgr = OfflineLicenseManager(_FakeSettings())
+    key = signed_key(customer="ada@inphb.ci", machine="aaaa-bbbb-cccc-dddd")
+    assert mgr.activate(key) == LicenseStatus.LICENSED
+    assert mgr.status() == LicenseStatus.LICENSED
+
+
+def test_key_bound_to_another_machine_is_refused(signed_key):
+    settings = _FakeSettings()
+    mgr = OfflineLicenseManager(settings)
+    key = signed_key(customer="ada@inphb.ci", machine="1111-2222-3333-4444")
+    assert mgr.activate(key) == LicenseStatus.INVALID
+    assert settings.value("license/key") == ""
+    assert "another computer" in mgr.last_error
+    # The IDs stay internal: the message never shows them.
+    assert "1111-2222-3333-4444" not in mgr.last_error
+    assert "AAAA-BBBB-CCCC-DDDD" not in mgr.last_error
+
+
+def test_stored_key_copied_to_another_machine_is_invalid(signed_key):
+    """A settings file copied with its key does not carry the licence."""
+    settings = _FakeSettings()
+    settings.setValue(
+        "license/key",
+        signed_key(customer="x", machine="1111-2222-3333-4444"),
+    )
+    assert OfflineLicenseManager(settings).status() == LicenseStatus.INVALID
+
+
+def test_unbound_key_is_activated_online_once(signed_key, online):
+    settings = _FakeSettings()
+    mgr = OfflineLicenseManager(settings)
+    key = signed_key(customer="Acme")
+    assert mgr.activate(key) == LicenseStatus.LICENSED
+    assert online.calls == [(key, THIS_MACHINE)]
+    # Later checks are offline.
+    assert mgr.status() == LicenseStatus.LICENSED
+    assert len(online.calls) == 1
+
+
+def test_bound_key_activates_without_network(signed_key, online):
+    mgr = OfflineLicenseManager(_FakeSettings())
+    key = signed_key(customer="Acme", machine=THIS_MACHINE)
+    assert mgr.activate(key) == LicenseStatus.LICENSED
+    assert online.calls == []
+
+
+def test_online_refusal_is_reported(signed_key, online):
+    online.result = ActivationResult(
+        "taken", "This key is already active on 2 computers."
+    )
+    settings = _FakeSettings()
+    mgr = OfflineLicenseManager(settings)
+    assert mgr.activate(signed_key(customer="Acme")) \
+        == LicenseStatus.INVALID
+    assert "already active" in mgr.last_error
+    assert settings.value("license/key") == ""
+
+
+def test_offline_activation_failure_keeps_trial(signed_key, online):
+    online.result = ActivationResult("error", "needs internet once")
+    settings = _FakeSettings()
+    mgr = OfflineLicenseManager(settings)
+    assert mgr.activate(signed_key(customer="Acme")) \
+        == LicenseStatus.INVALID
+    assert "internet" in mgr.last_error
+    assert mgr.status() == LicenseStatus.TRIAL_ACTIVE
+
+
+def test_stored_unbound_key_is_not_a_licence(signed_key):
+    """Writing an unbound key into the settings skips activation and
+    must not count."""
+    settings = _FakeSettings()
+    settings.setValue("license/key", signed_key(customer="Acme"))
+    assert OfflineLicenseManager(settings).status() \
+        == LicenseStatus.INVALID
+
+
+def test_expired_key_reports_reason(signed_key):
+    mgr = OfflineLicenseManager(_FakeSettings())
+    past = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)
+    mgr.activate(signed_key(customer="Acme", expires_at=past))
+    assert "expired" in mgr.last_error

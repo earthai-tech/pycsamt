@@ -508,6 +508,13 @@ class BasePINNInverter(PyCSAMTObject, ABC):
         ``'/GPU:0'``, …).  Auto-detected if ``None``.
     """
 
+    #: Data weighting of the physics-informed loss; class-level
+    #: defaults keep instances created before v2.7 (or without
+    #: ``__init__``, e.g. unpickled) on error weighting.
+    weighting: str = "errors"
+    error_floor: float = 0.05
+    phase_error_floor: float = 3.0
+
     def __init__(
         self,
         n_layers: int = 5,
@@ -554,6 +561,142 @@ class BasePINNInverter(PyCSAMTObject, ABC):
         """
         self._check_fitted()
         return list(self._history)
+
+    @property
+    def frequencies(self) -> np.ndarray:
+        """Common frequency grid in Hz, ascending (2-D/3-D only).
+
+        Raises
+        ------
+        TypeError
+            For inverters without a common frequency grid.
+        """
+        if not hasattr(self, "_freqs_grid"):
+            raise TypeError(
+                f"{type(self).__name__} has no common frequency grid."
+            )
+        return np.array(self._freqs_grid, dtype=float)
+
+    def data_weights(self) -> tuple[np.ndarray, np.ndarray]:
+        r"""
+        Return the data weights of the physics-informed loss.
+
+        Returns
+        -------
+        w_rho, w_phase : ndarray of float, shape (n_stations, n_freqs)
+            Weights of the :math:`\log_{10}\rho_a` and phase
+            residuals on the common frequency grid
+            (``self._freqs_grid``, ascending), zero where no datum
+            exists, with unit mean over the observed data. Uniform
+            weighting returns ones at observed data.
+
+        Raises
+        ------
+        TypeError
+            For inverters without a common frequency grid
+            (:class:`~pycsamt.ai.inversion.PINNInverter1D` fits each
+            station on its own frequencies).
+
+        See Also
+        --------
+        pycsamt.ai.inversion._pinn_ops.data_weights :
+            Definition of the weights and floors.
+        """
+        if not hasattr(self, "_freqs_grid"):
+            raise TypeError(
+                f"{type(self).__name__} has no common frequency grid."
+            )
+        from .inversion._pinn_ops import data_weights
+        from .inversion._sites_bridge import obs_errors_on_grid
+
+        lr_obs, ph_obs = self._build_obs_arrays()
+        valid = np.isfinite(lr_obs) & np.isfinite(ph_obs)
+        lr_err, ph_err = obs_errors_on_grid(
+            self._obs, self.mode, self._freqs_grid
+        )
+        w_rho, w_ph = data_weights(
+            lr_err,
+            ph_err,
+            valid,
+            weighting=self.weighting,
+            error_floor=self.error_floor,
+            phase_error_floor=self.phase_error_floor,
+        )
+        if w_rho is None:
+            w_rho = w_ph = valid.astype(float)
+        return w_rho, w_ph
+
+    def normalized_rms(self) -> float:
+        r"""
+        Error-normalized root-mean-square misfit of the fit.
+
+        Returns
+        -------
+        float
+            :math:`\sqrt{\tfrac{1}{2N}\sum_i (r_i^{\rho})^2
+            + (r_i^{\phi})^2}` over the :math:`N` observed data of
+            :meth:`residuals`, with
+            :math:`r^{\rho} = \Delta\log_{10}\rho_a / \sigma^{\rho}`
+            and :math:`r^{\phi} = \Delta\phi / \sigma^{\phi}`. The
+            standard errors are propagated from the impedance errors
+            and floored by ``error_floor`` and
+            ``phase_error_floor``, as in the loss; a datum without an
+            error takes the floor. A value near one means the
+            model fits the data to their errors.
+
+        Raises
+        ------
+        RuntimeError
+            If the inverter is not fitted.
+        ValueError
+            If no residual is finite.
+        """
+        self._check_fitted()
+        df = self.residuals()
+        lr_err, ph_err = self._residual_errors()
+        floor_lr = self.error_floor / np.log(10.0)
+        s_lr = np.where(
+            np.isfinite(lr_err), np.maximum(lr_err, floor_lr), floor_lr
+        )
+        s_ph = np.where(
+            np.isfinite(ph_err),
+            np.maximum(ph_err, self.phase_error_floor),
+            self.phase_error_floor,
+        )
+        with np.errstate(divide="ignore", invalid="ignore"):
+            d_lr = np.log10(
+                df["rho_pred"].to_numpy(float)
+                / df["rho_obs"].to_numpy(float)
+            )
+        d_ph = (
+            df["phase_pred"].to_numpy(float)
+            - df["phase_obs"].to_numpy(float)
+        )
+        r = np.concatenate([d_lr / s_lr, d_ph / s_ph])
+        r = r[np.isfinite(r)]
+        if r.size == 0:
+            raise ValueError("no finite residual to evaluate.")
+        return float(np.sqrt(np.mean(r**2)))
+
+    def _residual_errors(self) -> tuple[np.ndarray, np.ndarray]:
+        """Errors aligned with the rows of :meth:`residuals`."""
+        mode = getattr(self, "mode", None)
+        lr_all, ph_all = [], []
+        for o in self._obs:
+            if hasattr(o, "log_rho_err"):
+                lr, ph = o.log_rho_err, o.phase_err
+            elif mode == "tm":
+                lr, ph = o.log_rho_tm_err, o.phase_tm_err
+            else:
+                lr, ph = o.log_rho_te_err, o.phase_te_err
+            n = len(o.freq)
+            lr_all.append(
+                np.full(n, np.nan) if lr is None else np.asarray(lr, float)
+            )
+            ph_all.append(
+                np.full(n, np.nan) if ph is None else np.asarray(ph, float)
+            )
+        return np.concatenate(lr_all), np.concatenate(ph_all)
 
     def _resolve_device(self) -> str:
         """Pick compute device via active backend."""
@@ -621,6 +764,13 @@ class BaseHybridInverter(BasePINNInverter):
     device : str or None
         Compute device.  Auto-detected if ``None``.
     """
+
+    #: Data weighting of the physics-informed loss; class-level
+    #: defaults keep instances created before v2.7 (or without
+    #: ``__init__``, e.g. unpickled) on error weighting.
+    weighting: str = "errors"
+    error_floor: float = 0.05
+    phase_error_floor: float = 3.0
 
     def __init__(
         self,

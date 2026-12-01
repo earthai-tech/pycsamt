@@ -329,6 +329,52 @@ class TestForwardRun:
         )
         assert result.exit_code == 0
 
+    @staticmethod
+    def _tem(runner: CliRunner, *extra: str) -> list[dict]:
+        result = runner.invoke(
+            main,
+            [
+                "forward", "run", "--resistivities", "100",
+                "--thicknesses", "", "--solver", "tem",
+                "--times", "1e-5:1e-3", "--n-times", "3",
+                "--format", "json", *extra,
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        return json.loads(result.output)
+
+    def test_tem_samples_times_not_frequencies(
+        self, runner: CliRunner
+    ) -> None:
+        """Before 2.7.0 the TEM solver received the frequency grid
+        (0.001-10000 Hz) as times in seconds."""
+        rows = self._tem(runner)
+        times = [r["time_s"] for r in rows]
+        np.testing.assert_allclose(times, [1e-5, 1e-4, 1e-3])
+        assert all(r["dBz_dt_T_per_s"] < 0.0 for r in rows)
+
+    def test_tem_ramp_time_matches_api(self, runner: CliRunner) -> None:
+        from pycsamt.forward import LayeredModel, TEM1DForward
+
+        rows = self._tem(runner, "--ramp-time", "1e-4",
+                         "--loop-radius", "25")
+        expected = TEM1DForward(
+            np.array([1e-5, 1e-4, 1e-3]), loop_radius=25.0,
+            ramp_time=1e-4,
+        ).run(LayeredModel(resistivity=[100.0], thickness=[])).dBz_dt
+        np.testing.assert_allclose(
+            [r["dBz_dt_T_per_s"] for r in rows], expected, rtol=1e-6
+        )
+
+    def test_tem_negative_ramp_rejected(self, runner: CliRunner) -> None:
+        result = runner.invoke(
+            main,
+            ["forward", "run", "--resistivities", "100",
+             "--thicknesses", "", "--solver", "tem",
+             "--ramp-time", "-1e-5"],
+        )
+        assert result.exit_code != 0
+
 
 # ---------------------------------------------------------------------------
 # pycsamt forward generate

@@ -15,6 +15,13 @@ into a single self-describing file that every downstream viewer
 (``pycsamt map``, the desktop 3-D panel, the web map view, a plain
 analysis script) can open without knowing which backend produced it.
 
+The format itself is implemented by the standalone ``pcsf`` package
+(https://pcsf.readthedocs.io/), which installs its own ``pcsf`` command
+with ``info``, ``validate``, ``convert``, ``compare`` and ``studio``
+subcommands. ``pycsamt format`` adds what needs pyCSAMT: reading solver
+working directories and AI/DL array bundles, topography attachment and
+multi-line assembly. Files written by either tool are read by both.
+
 Command Map
 -----------
 

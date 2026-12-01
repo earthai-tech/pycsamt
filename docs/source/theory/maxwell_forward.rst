@@ -535,10 +535,14 @@ finite-difference implementation.  Its declared scope is precise:
 It declares passing half-space and layered-earth benchmarks.  These statements
 are stronger and more useful than saying merely that “2-D is supported.”
 
-``MT3DAdapter`` is explicitly research-only.  It supports uniform 3-D meshes
-and all four impedance components but defaults to a 6,000-cell safety ceiling,
-has no inactive cells or topography, and is not a production-scale 3-D solver.
-Increasing the ceiling changes computational risk, not numerical maturity.
+``MT3DAdapter`` is explicitly research-only.  It supports padded nonuniform
+3-D meshes and all four impedance components but defaults to a 6,000-cell
+safety ceiling, has no inactive cells or topography, and is not a
+production-scale 3-D solver.  Increasing the ceiling changes computational
+risk, not numerical maturity.  Since 2.7.0 it adds air cells above the surface
+and imposes the plane wave at the top of the air, so the surface electric
+field is solved for; galvanic charges at lateral contrasts can then change it,
+which a plane-wave value fixed on the surface itself suppresses.
 
 ``ModEm3DAdapter`` provides an external-process integration.  External adapters
 must additionally resolve an executable, isolate a run directory, write native

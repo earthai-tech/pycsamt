@@ -29,7 +29,11 @@ __all__ = [
     "sites_to_panel_2d",
     "sites_to_coords_3d",
     "obs_to_features_1d",
+    "impedance_errors_to_rho_phase",
+    "obs_errors_on_grid",
 ]
+
+_LN10 = float(np.log(10.0))
 
 _COMP_IDX: dict = {
     "xy": (0, 1),
@@ -54,12 +58,23 @@ class SiteObs1D:
         Apparent resistivity in Ohm.m.
     phase_obs : ndarray (n_f,)
         Impedance phase in degrees.
+    log_rho_err : ndarray (n_f,) or None, default None
+        Standard error of :math:`\log_{10}\rho_a`
+        (dimensionless), propagated from the impedance
+        error by :func:`impedance_errors_to_rho_phase`.
+        NaN where the error is unknown; ``None`` when the
+        station carries no impedance errors.
+    phase_err : ndarray (n_f,) or None, default None
+        Standard error of the phase in degrees, with the
+        same conventions as *log_rho_err*.
     """
 
     name: str
     freq: np.ndarray
     rho_obs: np.ndarray
     phase_obs: np.ndarray
+    log_rho_err: np.ndarray | None = None
+    phase_err: np.ndarray | None = None
 
 
 def _normalize_sites(
@@ -82,6 +97,98 @@ def _normalize_sites(
     )
 
 
+def impedance_errors_to_rho_phase(
+    z: np.ndarray,
+    z_err: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    r"""
+    Propagate impedance errors to log-resistivity and phase.
+
+    Parameters
+    ----------
+    z : ndarray of complex
+        Impedance values (any unit; only ratios are used).
+    z_err : ndarray of float
+        Standard errors of *z*, same shape and unit.
+
+    Returns
+    -------
+    log_rho_err : ndarray of float
+        Standard error of :math:`\log_{10}\rho_a`.
+    phase_err : ndarray of float
+        Standard error of the phase in degrees.
+
+    Notes
+    -----
+    With :math:`\rho_a \propto |Z|^2` and a complex error
+    of standard deviation :math:`\delta Z`, first-order
+    propagation gives
+
+    .. math::
+
+        \delta(\log_{10}\rho_a) =
+        \frac{2}{\ln 10}\,\frac{\delta Z}{|Z|},
+        \qquad
+        \delta\phi = \frac{180}{\pi}
+        \arcsin\!\left(\min\!\left(1,
+        \frac{\delta Z}{|Z|}\right)\right),
+
+    the convention of MTpy and most MT codes. Errors that
+    are zero, negative or not finite become NaN, so that a
+    missing error is never read as a perfect datum.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from pycsamt.ai.inversion._sites_bridge import (
+    ...     impedance_errors_to_rho_phase)
+    >>> lr, ph = impedance_errors_to_rho_phase(
+    ...     np.array([10 + 10j]), np.array([0.01 * np.sqrt(200)]))
+    >>> round(float(lr[0]), 5), round(float(ph[0]), 4)
+    (0.00869, 0.573)
+    """
+    z = np.asarray(z)
+    z_err = np.asarray(z_err, dtype=float)
+    mag = np.abs(z)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rel = z_err / mag
+    bad = ~np.isfinite(rel) | (rel <= 0.0) | ~(mag > 0.0)
+    rel = np.where(bad, np.nan, rel)
+    log_rho_err = 2.0 / _LN10 * rel
+    phase_err = np.degrees(np.arcsin(np.minimum(rel, 1.0)))
+    return log_rho_err, phase_err
+
+
+def _component_errors(
+    site: Any,
+    comp: str,
+    n_freq: int,
+) -> tuple[np.ndarray | None, np.ndarray | None]:
+    """Return (log_rho_err, phase_err) of one tensor component.
+
+    Both are ``None`` when the site has no usable impedance or
+    impedance errors; arrays follow the site's frequency order.
+    """
+    try:
+        z = site.z
+        z_err = site.z_err
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None, None
+    if z is None or z_err is None:
+        return None, None
+    z = np.asarray(z)
+    z_err = np.asarray(z_err, dtype=float)
+    if z.shape != z_err.shape or z.ndim != 3 or z.shape[0] != n_freq:
+        return None, None
+    i, j = _COMP_IDX[comp]
+    lr_err, ph_err = impedance_errors_to_rho_phase(
+        z[:, i, j], z_err[:, i, j]
+    )
+    if not np.isfinite(lr_err).any():
+        return None, None
+    return lr_err, ph_err
+
+
 def _extract_rho_phase(
     site: Any,
     comp: str,
@@ -91,20 +198,24 @@ def _extract_rho_phase(
     np.ndarray | None,
 ]:
     """
-    Return (freq, rho_c, phase_c) for one site.
+    Return (freq, rho_c, phase_c, log_rho_err, phase_err).
 
-    Returns three ``None`` values when any array is
-    missing or when no finite values survive masking.
+    Returns five ``None`` values when any array is
+    missing or when no finite values survive masking;
+    the two error arrays are ``None`` when the site has
+    no impedance errors.
     """
+    none5 = (None, None, None, None, None)
     freq = site.freq
     rho = site.rho
     ph = site.phase
     if freq is None or rho is None or ph is None:
-        return None, None, None
+        return none5
 
     freq = np.asarray(freq, dtype=float)
     rho = np.asarray(rho, dtype=float)
     ph = np.asarray(ph, dtype=float)
+    lr_err, ph_err = _component_errors(site, comp, freq.size)
 
     if rho.ndim == 3:  # (n, 2, 2)
         i, j = _COMP_IDX[comp]
@@ -120,7 +231,7 @@ def _extract_rho_phase(
             UserWarning,
             stacklevel=5,
         )
-        return None, None, None
+        return none5
 
     # Sort high-to-low frequency
     order = np.argsort(freq)[::-1]
@@ -130,9 +241,12 @@ def _extract_rho_phase(
 
     valid = np.isfinite(rho_c) & np.isfinite(ph_c) & (rho_c > 0)
     if not valid.any():
-        return None, None, None
+        return none5
+    if lr_err is not None:
+        lr_err = lr_err[order][valid]
+        ph_err = ph_err[order][valid]
 
-    return freq[valid], rho_c[valid], ph_c[valid]
+    return freq[valid], rho_c[valid], ph_c[valid], lr_err, ph_err
 
 
 def _make_common_grid(
@@ -191,6 +305,38 @@ def _interp_to_grid(
     return log_rho_g, ph_g
 
 
+def _interp_err_to_grid(
+    freq: np.ndarray,
+    err: np.ndarray | None,
+    freqs_grid: np.ndarray,
+) -> np.ndarray:
+    """Interpolate an error array linearly in log-frequency.
+
+    Returns NaN everywhere when *err* is ``None`` and NaN at
+    grid frequencies outside the station's band.
+    """
+    from scipy.interpolate import interp1d
+
+    n = len(freqs_grid)
+    if err is None or len(freq) < 2:
+        return np.full(n, np.nan)
+    err = np.asarray(err, dtype=float)
+    ok = np.isfinite(err)
+    if ok.sum() < 2:
+        return np.full(n, np.nan)
+    fn = interp1d(
+        np.log10(freq[ok]),
+        err[ok],
+        kind="linear",
+        bounds_error=False,
+        fill_value=np.nan,
+    )
+    out = fn(np.log10(freqs_grid))
+    oob = (freqs_grid < freq.min()) | (freqs_grid > freq.max())
+    out[oob] = np.nan
+    return out
+
+
 def sites_to_obs_1d(
     sites: Any,
     *,
@@ -241,7 +387,9 @@ def sites_to_obs_1d(
     out: list[SiteObs1D] = []
     for site in S:
         name = getattr(site, "name", str(id(site)))
-        freq, rho_c, ph_c = _extract_rho_phase(site, comp)
+        freq, rho_c, ph_c, lr_err, ph_err = _extract_rho_phase(
+            site, comp
+        )
         if freq is None:
             if verbose > 0:
                 warnings.warn(
@@ -256,6 +404,8 @@ def sites_to_obs_1d(
                 freq=freq,
                 rho_obs=rho_c,
                 phase_obs=ph_c,
+                log_rho_err=lr_err,
+                phase_err=ph_err,
             )
         )
     if not out:
@@ -430,6 +580,11 @@ class SiteObs2D:
     phase_tm : ndarray (n_f,)
         TM phase magnitude in degrees
         (absolute value stored).
+    log_rho_te_err, phase_te_err : ndarray (n_f,) or None
+        Standard errors of TE :math:`\log_{10}\rho_a` and
+        phase (degrees); ``None`` without impedance errors.
+    log_rho_tm_err, phase_tm_err : ndarray (n_f,) or None
+        Same for the TM mode.
     """
 
     name: str
@@ -438,6 +593,10 @@ class SiteObs2D:
     phase_te: np.ndarray
     rho_tm: np.ndarray
     phase_tm: np.ndarray
+    log_rho_te_err: np.ndarray | None = None
+    phase_te_err: np.ndarray | None = None
+    log_rho_tm_err: np.ndarray | None = None
+    phase_tm_err: np.ndarray | None = None
 
 
 def _extract_rho_phase_2d(
@@ -452,21 +611,25 @@ def _extract_rho_phase_2d(
     np.ndarray | None,
 ]:
     """
-    Return (freq, rho_te, ph_te, rho_tm, ph_tm)
-    from a site object.
+    Return (freq, rho_te, ph_te, rho_tm, ph_tm, errors).
 
-    TM phase is returned as absolute value.
-    Returns five ``None`` values on any failure.
+    TM phase is returned as absolute value. *errors* is a
+    dict with keys ``log_rho_te_err``, ``phase_te_err``,
+    ``log_rho_tm_err`` and ``phase_tm_err`` (values may be
+    ``None``). Returns ``None`` for every item on failure.
     """
+    none6 = (None, None, None, None, None, None)
     freq = site.freq
     rho = site.rho
     ph = site.phase
     if freq is None or rho is None or ph is None:
-        return None, None, None, None, None
+        return none6
 
     freq = np.asarray(freq, dtype=float)
     rho = np.asarray(rho, dtype=float)
     ph = np.asarray(ph, dtype=float)
+    te_err = _component_errors(site, comp_te, freq.size)
+    tm_err = _component_errors(site, comp_tm, freq.size)
 
     order = np.argsort(freq)[::-1]
     freq = freq[order]
@@ -483,8 +646,9 @@ def _extract_rho_phase_2d(
         ph_te = ph[order]
         rho_tm = rho_te.copy()
         ph_tm = np.abs(ph_te)
+        tm_err = te_err
     else:
-        return None, None, None, None, None
+        return none6
 
     valid = np.isfinite(rho_te) & np.isfinite(ph_te) & (rho_te > 0)
     valid_tm = np.isfinite(rho_tm) & np.isfinite(ph_tm) & (rho_tm > 0)
@@ -492,10 +656,27 @@ def _extract_rho_phase_2d(
     if not valid.any():
         valid = valid_tm
     if not valid.any():
-        return None, None, None, None, None
+        return none6
 
     rho_tm = np.where(valid_tm, rho_tm, rho_te)
     ph_tm = np.where(valid_tm, np.abs(ph_tm), np.abs(ph_te))
+
+    def _sel(err):
+        return None if err is None else err[order][valid]
+
+    lr_te_e, ph_te_e = (_sel(e) for e in te_err)
+    lr_tm_e, ph_tm_e = (_sel(e) for e in tm_err)
+    # TM values replaced by TE ones take the TE errors too.
+    if lr_tm_e is not None and lr_te_e is not None:
+        swap = ~valid_tm[valid]
+        lr_tm_e = np.where(swap, lr_te_e, lr_tm_e)
+        ph_tm_e = np.where(swap, ph_te_e, ph_tm_e)
+    errors = {
+        "log_rho_te_err": lr_te_e,
+        "phase_te_err": ph_te_e,
+        "log_rho_tm_err": lr_tm_e,
+        "phase_tm_err": ph_tm_e,
+    }
 
     return (
         freq[valid],
@@ -503,6 +684,7 @@ def _extract_rho_phase_2d(
         ph_te[valid],
         rho_tm[valid],
         ph_tm[valid],
+        errors,
     )
 
 
@@ -561,7 +743,7 @@ def sites_to_obs_2d(
     for site in S:
         name = getattr(site, "name", str(id(site)))
         result = _extract_rho_phase_2d(site, comp_te, comp_tm)
-        freq, rho_te, ph_te, rho_tm, ph_tm = result
+        freq, rho_te, ph_te, rho_tm, ph_tm, errors = result
         if freq is None:
             if verbose > 0:
                 warnings.warn(
@@ -578,6 +760,7 @@ def sites_to_obs_2d(
                 phase_te=ph_te,
                 rho_tm=rho_tm,
                 phase_tm=ph_tm,
+                **errors,
             )
         )
     if not out:
@@ -587,6 +770,54 @@ def sites_to_obs_2d(
             "data quality."
         )
     return out
+
+
+def obs_errors_on_grid(
+    obs: list[SiteObs2D],
+    mode: str,
+    freqs_grid: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    r"""
+    Interpolate station errors to a common frequency grid.
+
+    Parameters
+    ----------
+    obs : list of SiteObs2D
+        Station observations, in profile order.
+    mode : {'te', 'tm', 'both'}
+        Polarisation whose errors are returned. ``'both'``
+        returns the error of the TE--TM average,
+        :math:`\tfrac12\sqrt{\sigma_\mathrm{TE}^2
+        + \sigma_\mathrm{TM}^2}`, for independent modes.
+    freqs_grid : ndarray (F,)
+        Common frequency grid in Hz.
+
+    Returns
+    -------
+    log_rho_err, phase_err : ndarray (S, F)
+        Standard errors of :math:`\log_{10}\rho_a` and of
+        the phase (degrees); NaN where unknown.
+    """
+    n_s, n_f = len(obs), len(freqs_grid)
+    lr_err = np.full((n_s, n_f), np.nan)
+    ph_err = np.full((n_s, n_f), np.nan)
+    for i, o in enumerate(obs):
+        te = (
+            _interp_err_to_grid(o.freq, o.log_rho_te_err, freqs_grid),
+            _interp_err_to_grid(o.freq, o.phase_te_err, freqs_grid),
+        )
+        tm = (
+            _interp_err_to_grid(o.freq, o.log_rho_tm_err, freqs_grid),
+            _interp_err_to_grid(o.freq, o.phase_tm_err, freqs_grid),
+        )
+        if mode == "te":
+            lr_err[i], ph_err[i] = te
+        elif mode == "tm":
+            lr_err[i], ph_err[i] = tm
+        else:
+            lr_err[i] = 0.5 * np.hypot(te[0], tm[0])
+            ph_err[i] = 0.5 * np.hypot(te[1], tm[1])
+    return lr_err, ph_err
 
 
 def sites_to_panel_2d(

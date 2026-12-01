@@ -110,7 +110,11 @@ def fetch_elevations(
             dtype=float,
         )
     )
-    return {sid: float(e) for sid, e in zip(ids, elevs) if np.isfinite(e)}
+    return {
+        sid: float(e)
+        for sid, e in zip(ids, elevs, strict=False)
+        if np.isfinite(e)
+    }
 
 
 def export_elevations(
@@ -169,7 +173,9 @@ def export_elevations(
         )
         raise ValueError(msg)
 
-    ids, elevs, lats, lons, lines = (list(col) for col in zip(*rows))
+    ids, elevs, lats, lons, lines = (
+        list(col) for col in zip(*rows, strict=False)
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
 
     if resolved_fmt == "csv":
@@ -313,7 +319,7 @@ def _parse_npz(raw: bytes) -> dict[str, float]:
 
 def _zip_clean(names, elevs) -> dict[str, float]:
     out: dict[str, float] = {}
-    for name, e in zip(names, elevs):
+    for name, e in zip(names, elevs, strict=False):
         if name and np.isfinite(e):
             out[name] = float(e)
     return out

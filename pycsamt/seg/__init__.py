@@ -9,6 +9,7 @@ __all__ = [
     "EDIMixin",
     "EDIOMixin",
     "EDIFile",
+    "EDICollection",
     "Spectra",
     "SpectraSECT",
     "SpectraIO",
@@ -33,6 +34,7 @@ _EXPORTS = {
     "EDIMixin": ("edi", "EDIMixin"),
     "EDIOMixin": ("edi", "EDIOMixin"),
     "EDIFile": ("edi", "EDIFile"),
+    "EDICollection": ("collection", "EDICollection"),
     "Spectra": ("spectra", "Spectra"),
     "SpectraSECT": ("spectra", "SpectraSECT"),
     "SpectraIO": ("spectra", "SpectraIO"),
@@ -72,6 +74,7 @@ def __getattr__(name: str):
 
 # Type checkers/IDE intellisense still see the symbols:
 if TYPE_CHECKING:  # pragma: no cover
+    from .collection import EDICollection
     from .edi import EDIFile, EDIMixin, EDIOMixin
     from .other import OtherIO, OtherSECT
     from .spectra import (

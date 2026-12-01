@@ -6,10 +6,14 @@ Release Notes
 This section records user-facing changes, migration notes, known limitations,
 and compatibility notes for pyCSAMT releases.
 
+.. release-index::
+
 .. toctree::
    :maxdepth: 1
+   :hidden:
 
-   Version 2.6.5 (latest) <v2.6.5>
+   Version 2.7.0 (latest) <v2.7.0>
+   Version 2.6.5 <v2.6.5>
    Version 2.6.4 <v2.6.4>
    Version 2.6.3 <v2.6.3>
    Version 2.6.2 <v2.6.2>

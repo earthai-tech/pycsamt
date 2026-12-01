@@ -148,3 +148,15 @@ def test_refresh_can_be_called_repeatedly(qapp):
     page.refresh()
     page.refresh()
     assert "Trial active" in page._status_lbl.text()
+
+
+def test_paste_button_fills_key_without_whitespace(qapp):
+    """Keys copied from an email may carry line breaks or spaces."""
+    from PySide6.QtGui import QGuiApplication
+
+    from pycsamt.app.desktop.widgets.license_page import LicensePage
+
+    page = LicensePage()
+    QGuiApplication.clipboard().setText("  eyJhYmMi\nOiAx.\tsig-part  \n")
+    page._btn_paste.click()
+    assert page._key_edit.text() == "eyJhYmMiOiAx.sig-part"

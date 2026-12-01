@@ -82,14 +82,40 @@ def _reload_config_module():
     importlib.reload(config_mod)
 
 
+def _fake_osgeo():
+    import types
+
+    osgeo = types.ModuleType("osgeo")
+    osr = types.ModuleType("osgeo.osr")
+    ogr = types.ModuleType("osgeo.ogr")
+    ogr.OGRERR_NONE = 0
+    osgeo.osr, osgeo.ogr = osr, ogr
+    return {"osgeo": osgeo, "osgeo.osr": osr, "osgeo.ogr": ogr}
+
+
 def test_config_reload_with_gdal_available_branch(_reload_config_module):
     config_mod = _reload_config_module
     with patch(
         "pycsamt.decorators.GdalDataCheck._locate_gdal_data",
         return_value=True,
-    ):
+    ), patch.dict("sys.modules", _fake_osgeo()):
         importlib.reload(config_mod)
     assert config_mod.HAS_GDAL is True
+
+
+def test_gdal_data_without_bindings_falls_back_to_pyproj(
+    _reload_config_module,
+):
+    """Regression (v2.7.0, Python 3.12 CI): a system GDAL data folder
+    without the ``osgeo`` bindings must not select the GDAL path, which
+    then failed on ``from osgeo import osr`` for every gis import."""
+    config_mod = _reload_config_module
+    with patch(
+        "pycsamt.decorators.GdalDataCheck._locate_gdal_data",
+        return_value=True,
+    ), patch.dict("sys.modules", {"osgeo": None}):
+        importlib.reload(config_mod)
+    assert config_mod.HAS_GDAL is False
 
 
 def test_config_reload_with_legacy_pyproj_epsg_file(tmp_path, _reload_config_module):

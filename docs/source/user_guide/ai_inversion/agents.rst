@@ -42,33 +42,33 @@ Agent map
 
 .. list-table::
    :header-rows: 1
-   :widths: 23 25 52
+   :widths: 20 22 58
 
    * - Agent
      - Main engine
      - Intended use
-   * - :class:`pycsamt.agents.AIInversionAgent`
-     - :class:`pycsamt.ai.inversion.EMInverter1D`
+   * - :class:`~pycsamt.agents.AIInversionAgent`
+     - :class:`~pycsamt.ai.inversion.EMInverter1D`
      - Independent layered 1-D prediction at each station, trained from
        synthetic MT responses or loaded from a checkpoint.
-   * - :class:`pycsamt.agents.Inv2DAgent`
-     - :class:`pycsamt.ai.inversion.EMInverter2D`
+   * - :class:`~pycsamt.agents.Inv2DAgent`
+     - :class:`~pycsamt.ai.inversion.EMInverter2D`
      - U-Net profile inversion using the complete station–frequency panel to
        predict a laterally coherent section.
-   * - :class:`pycsamt.agents.Inv3DAgent`
-     - :class:`pycsamt.ai.inversion.GCNInverter3D`
+   * - :class:`~pycsamt.agents.Inv3DAgent`
+     - :class:`~pycsamt.ai.inversion.GCNInverter3D`
      - Graph-based multi-station prediction using coordinates and spatial
        adjacency, with optional :term:`Monte Carlo dropout` spread. Training
        physics is either tiled MT1D or genuine small-grid MT3D; these are not
        scientifically interchangeable.
-   * - :class:`pycsamt.agents.EnsembleAgent`
-     - :class:`pycsamt.ai.inversion.EnsembleInverter`
+   * - :class:`~pycsamt.agents.EnsembleAgent`
+     - :class:`~pycsamt.ai.inversion.EnsembleInverter`
      - :term:`Ensemble inversion`, prediction intervals, and optional
        :term:`conformal prediction` calibration.
-   * - :class:`pycsamt.agents.PINNInversionAgent`
+   * - :class:`~pycsamt.agents.PINNInversionAgent`
      - PINN 1-D, 2-D, or 3-D inverter
      - :term:`Physics-informed inversion` without labelled training targets.
-   * - :class:`pycsamt.agents.ModelZooAgent`
+   * - :class:`~pycsamt.agents.ModelZooAgent`
      - :term:`Model zoo` registry and ``EMInverter1D``
      - List model metadata, obtain a released :term:`checkpoint`, or run the
        zoo prediction shortcut.
@@ -1349,14 +1349,21 @@ targets:
    ...     "output_dir": "outputs/ai_inversion/L18_pinn2d",
    ... })
    PINNInverter2D: optimising 28 stations x 10 layers (300 epochs) ...
-     epoch    50/300  loss=1.22558
-     epoch   100/300  loss=1.05607
-     epoch   150/300  loss=0.93819
-     epoch   200/300  loss=0.83882
-     epoch   250/300  loss=0.77421
-     epoch   300/300  loss=0.74359
+   Stage 2 (2-D joint): 100%|...| 300/300 [..., loss=0.117]
+     ✔  outputs/ai_inversion/L18_pinn2d/pinn2d_section.png
+     ✔  outputs/ai_inversion/L18_pinn2d/pinn2d_convergence.png
    >>> print(result.status, result.summary)
-   success PINN-2D: 28 stations, 10 layers. RMS 0.693. 2 figure(s).
+   success PINN-2D: 28 stations, 10 layers. RMS 0.267. 2 figure(s).
+   >>> loss = result.data["loss_df"]["loss"].to_numpy()
+   >>> for epoch in (50, 100, 150, 200, 250, 300):
+   ...     print(f"epoch {epoch:3d}  loss={loss[epoch - 1]:.5f}")
+   ...
+   epoch  50  loss=0.35928
+   epoch 100  loss=0.19491
+   epoch 150  loss=0.14808
+   epoch 200  loss=0.13043
+   epoch 250  loss=0.12189
+   epoch 300  loss=0.11707
 
 Outputs include ``section``, optional layered ``models`` for 1-D,
 ``rms_per_station``, ``rms_global``, loss and residual dataframes when
@@ -1376,9 +1383,10 @@ directly rather than relying on a single archived capture of it.
    both the numbers and the curve catches a run that stopped improving long
    before its epoch budget ran out.
 
-This 300-epoch figure is an archived successful run, whereas the shorter
-executed smoke test in :doc:`pinn_2d` increased its objective and was rejected.
-The two outcomes are not interchangeable evidence. They demonstrate why the
+The loss is still decreasing slowly at epoch 300, so a longer run should be
+checked before the section is interpreted. The 20-epoch smoke test in
+:doc:`pinn_2d`, on the same line, stops far earlier on the same descent; the
+two runs are not interchangeable evidence. They demonstrate why the
 manifest must preserve initialization, backend, learning rate, epoch count,
 station order, and software revision, and why a stored figure without its
 numeric loss and residual tables is insufficient for reproduction.

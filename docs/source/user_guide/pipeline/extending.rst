@@ -48,7 +48,7 @@ Registering A Step
 ------------------
 
 ``register_step`` takes a fully-built :class:`~pycsamt.pipeline.StepSpec` and
-inserts it into the same :term:`step registry` that the 47 built-in steps
+inserts it into the same :term:`step registry` that the built-in steps
 live in:
 
 .. code-block:: pycon

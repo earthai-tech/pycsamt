@@ -87,6 +87,7 @@ from ._sites_bridge import (
     SiteObs2D,
     _interp_to_grid,
     _make_common_grid,
+    obs_errors_on_grid,
     sites_to_obs_2d,
 )
 
@@ -137,6 +138,17 @@ class PINNInverter2D(BasePINNInverter):
     recursive : bool, default True
     on_dup : str, default ``'replace'``
     verbose : int, default 0
+    weighting : {'errors', 'uniform'}, default 'errors'
+        ``'errors'`` weights each apparent-resistivity and
+        phase residual by its inverse variance, propagated
+        from the impedance errors and floored by
+        *error_floor* and *phase_error_floor* (see
+        :func:`~pycsamt.ai.inversion._pinn_ops.data_weights`);
+        ``'uniform'`` gives every datum the same weight.
+    error_floor : float, default 0.05
+        Relative error floor on the apparent resistivity.
+    phase_error_floor : float, default 3.0
+        Error floor on the phase in degrees.
     """
 
     def __init__(
@@ -157,6 +169,9 @@ class PINNInverter2D(BasePINNInverter):
         recursive: bool = True,
         on_dup: str = "replace",
         verbose: int = 0,
+        weighting: str = "errors",
+        error_floor: float = 0.05,
+        phase_error_floor: float = 3.0,
     ) -> None:
         if mode not in ("te", "tm", "both"):
             raise ValueError(
@@ -176,6 +191,9 @@ class PINNInverter2D(BasePINNInverter):
         self.comp_te = comp_te
         self.comp_tm = comp_tm
         self.verbose = verbose
+        self.weighting = weighting
+        self.error_floor = float(error_floor)
+        self.phase_error_floor = float(phase_error_floor)
 
         self._obs: list[SiteObs2D] = sites_to_obs_2d(
             sites,
@@ -214,6 +232,9 @@ class PINNInverter2D(BasePINNInverter):
         self._require_backend()
         dev = self._resolve_device()
         lr_obs, ph_obs = self._build_obs_arrays()
+        lr_err, ph_err = obs_errors_on_grid(
+            self._obs, self.mode, self._freqs_grid
+        )
 
         if verbose:
             S = len(self._obs)
@@ -236,6 +257,11 @@ class PINNInverter2D(BasePINNInverter):
             epochs=self.epochs,
             device=dev,
             log_every=_every,
+            weighting=self.weighting,
+            error_floor=self.error_floor,
+            phase_error_floor=self.phase_error_floor,
+            log_rho_err=lr_err,
+            phase_err=ph_err,
             verbose=verbose,
         )
         self._history = self._result["history"]

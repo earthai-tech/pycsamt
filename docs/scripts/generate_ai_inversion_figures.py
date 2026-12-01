@@ -3268,6 +3268,24 @@ def make_pinn2d_willy_topography_audit() -> None:
     loss = inverter.convergence_curve()["loss"].to_numpy()
     section = inverter.resistivity_section(as_log10=True)
     thickness = inverter.thickness_section()
+    residuals = inverter.residuals()
+    finite = (
+        np.isfinite(residuals["rho_pred"]) & np.isfinite(residuals["rho_obs"])
+    )
+    d_lr = np.log10(
+        residuals["rho_pred"][finite] / residuals["rho_obs"][finite]
+    )
+    d_ph = residuals["phase_pred"][finite] - residuals["phase_obs"][finite]
+    print(f"stations={inverter.n_sites}")
+    print(f"section_shape={section.shape}")
+    print(f"thickness_shape={thickness.shape}")
+    print(f"loss_first={loss[0]:.6f}")
+    print(f"loss_final={loss[-1]:.6f}")
+    print(f"minimum_loss={loss.min():.6f} at epoch {loss.argmin() + 1}")
+    print(f"log10_apparent_resistivity_RMSE={np.sqrt(np.mean(d_lr**2)):.6f}")
+    print(f"phase_RMSE_deg={np.sqrt(np.mean(d_ph**2)):.6f}")
+    print(f"normalized_RMS={inverter.normalized_rms():.6f}")
+    print(f"finite_residual_rows={int(finite.sum())} of {len(residuals)}")
 
     station_list = list(sites)
     latitude = np.array([site.coords[0] for site in station_list], dtype=float)
@@ -3348,7 +3366,7 @@ def make_pinn2d_willy_topography_audit() -> None:
     colorbar = fig.colorbar(image, cax=color_axis)
     colorbar.set_label(r"$\log_{10}\rho$ ($\Omega$ m)")
     fig.suptitle(
-        "WILLY L18 PINN2D smoke test — rejected because loss increased",
+        "WILLY L18 PINN2D smoke test (20 epochs) — not a converged model",
         fontsize=13,
     )
     fig.subplots_adjust(

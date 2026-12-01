@@ -49,8 +49,10 @@ License**, so you can also activate a key on another day or another
 computer of your own.
 
 The licence service accepts addresses from the open list of world
-universities and from academic domains such as ``.edu``, ``.edu.cn``,
-``.ac.uk`` or ``.ac.ci``. Personal mail providers (Gmail, Outlook, Yahoo,
+universities, from academic domains such as ``.edu``, ``.edu.cn``,
+``.ac.uk`` or ``.ac.ci``, from domains that name a university (for
+example ``univ-…``), and from institutions added by the maintainers when
+the public list misses them. Personal mail providers (Gmail, Outlook, Yahoo,
 QQ and similar) are refused, because the institutional address is what shows
 that the licence is used for academic work. A few practical points:
 

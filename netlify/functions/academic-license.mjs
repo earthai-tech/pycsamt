@@ -1,5 +1,7 @@
 // pyCSAMT Desktop -- academic licence service (Netlify Function).
 //
+// GET ?domain=<domain> -> {domain, institutional, university_list_size}
+//   (a check only: no email is sent, nothing is stored)
 // POST {email, name, institution, app_version} ->
 //   {status, message} with status one of
 //   "sent" | "not_institutional" | "invalid" | "rate_limited" | "error".
@@ -20,6 +22,8 @@
 //   LICENSE_FROM                 sender, e.g. "pyCSAMT <licence@pycsamt.org>"
 //   LICENSE_NOTIFY               optional address copied (BCC) on every key
 //   LICENSE_REPLY_TO             optional address that receives replies
+//   LICENSE_EXTRA_DOMAINS        optional comma-separated institutional
+//                                domains missing from the public list
 //   LICENSE_LOGO_URL             optional logo URL for the email
 //
 // Abuse limits (Netlify Blobs store "academic-licenses"): one key per
@@ -55,6 +59,25 @@ const ACADEMIC_PATTERNS = [
   /(^|\.)ac\.[a-z]{2}$/,
 ];
 
+// A label naming a university: univ-xyz.fr, university.example,
+// universite-xyz.ci (not merely containing the letters elsewhere).
+const UNIVERSITY_LABEL = /^(univ|universit|uni-)/;
+
+// Institutions missing from the public university list. Extend with the
+// LICENSE_EXTRA_DOMAINS environment variable (comma-separated domains).
+const EXTRA_DOMAINS = new Set([
+  "inphb.ci", // Institut National Polytechnique Felix Houphouet-Boigny
+]);
+
+function extraDomains() {
+  const set = new Set(EXTRA_DOMAINS);
+  for (const d of String(process.env.LICENSE_EXTRA_DOMAINS || "").split(",")) {
+    const v = d.trim().toLowerCase();
+    if (v) set.add(v);
+  }
+  return set;
+}
+
 const EMAIL_RE = /^[A-Za-z0-9._%+'-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$/;
 
 let universityDomains = null; // cached per function instance
@@ -82,10 +105,16 @@ export async function isInstitutional(domain) {
   domain = domain.toLowerCase();
   if (FREE_DOMAINS.has(domain)) return false;
   if (ACADEMIC_PATTERNS.some((re) => re.test(domain))) return true;
-  const known = await loadUniversityDomains();
   const parts = domain.split(".");
+  // Any label but the top-level one may name a university.
+  if (parts.slice(0, -1).some((label) => UNIVERSITY_LABEL.test(label))) {
+    return true;
+  }
+  const extra = extraDomains();
+  const known = await loadUniversityDomains();
   for (let i = 0; i < parts.length - 1; i++) {
-    if (known.has(parts.slice(i).join("."))) return true;
+    const suffix = parts.slice(i).join(".");
+    if (extra.has(suffix) || known.has(suffix)) return true;
   }
   return false;
 }
@@ -213,6 +242,19 @@ const MANUAL =
   "email?\"); you will receive one within 48 hours.";
 
 export default async (req, context) => {
+  // GET ?domain=example.edu: check a domain only (no email, no storage).
+  if (req.method === "GET") {
+    const domain = new URL(req.url).searchParams.get("domain");
+    if (!domain) return reply("invalid", "Use POST.", 405);
+    const d = String(domain).trim().toLowerCase().replace(/^.*@/, "");
+    const ok = await isInstitutional(d);
+    await loadUniversityDomains();
+    return new Response(JSON.stringify({
+      domain: d,
+      institutional: ok,
+      university_list_size: universityDomains ? universityDomains.size : 0,
+    }), { headers: { "Content-Type": "application/json" } });
+  }
   if (req.method !== "POST") return reply("invalid", "Use POST.", 405);
   for (const v of ["PYCSAMT_LICENSE_PRIVATE_KEY", "RESEND_API_KEY",
                    "LICENSE_FROM"]) {

@@ -179,10 +179,13 @@ font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#1f2937">
 <p>Dear ${escapeHtml(name)},</p>
 <p>Thank you for using pyCSAMT at ${escapeHtml(institution)}. Here is your
 free academic licence key, valid until <b>${until}</b>:</p>
-<p style="font-family:Consolas,Menlo,monospace;font-size:12px;
+<p style="margin:0 0 4px;font-size:12px;color:#6b7280">Click or tap the
+key once to select all of it, then copy it.</p>
+<div style="font-family:Consolas,Menlo,monospace;font-size:12px;
 background:#f1f5f9;border:1px solid #d9e2ec;border-radius:8px;padding:12px;
-word-break:break-all">${escapeHtml(key)}</p>
-<p><b>To activate:</b> open pyCSAMT Desktop, paste the key into the
+word-break:break-all;user-select:all;-webkit-user-select:all;
+-moz-user-select:all;cursor:text">${escapeHtml(key)}</div>
+<p><b>To activate:</b> open pyCSAMT Desktop, click <i>Paste</i> next to the
 licence field (shown when the trial ends, or under Settings &rsaquo;
 License) and click <i>Activate</i>.</p>
 <p style="color:#6b7280;font-size:13px">The key is for your own use on

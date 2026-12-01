@@ -113,6 +113,10 @@ class LicensePage(QWidget):
         self._key_edit = QLineEdit()
         self._key_edit.setPlaceholderText("Enter your license key…")
         key_row.addWidget(self._key_edit)
+        self._btn_paste = QPushButton("Paste")
+        self._btn_paste.setToolTip("Paste the licence key from the clipboard")
+        self._btn_paste.clicked.connect(self._on_paste)
+        key_row.addWidget(self._btn_paste)
         self._btn_activate = QPushButton("Activate")
         self._btn_activate.clicked.connect(self._on_activate)
         key_row.addWidget(self._btn_activate)
@@ -146,6 +150,18 @@ class LicensePage(QWidget):
 
         self._btn_activate.setEnabled(status != LicenseStatus.LICENSED)
         self._key_edit.setEnabled(status != LicenseStatus.LICENSED)
+
+    def _on_paste(self) -> None:
+        """Fill the key field from the clipboard.
+
+        Mail clients may wrap a long key or add spaces when it is
+        copied; a key never contains whitespace, so all of it is dropped.
+        """
+        from PySide6.QtGui import QGuiApplication
+
+        text = QGuiApplication.clipboard().text() or ""
+        self._key_edit.setText("".join(text.split()))
+        self._key_edit.setFocus()
 
     def _on_activate(self) -> None:
         key = self._key_edit.text().strip()

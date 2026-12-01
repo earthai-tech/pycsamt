@@ -105,7 +105,7 @@ Airborne and passive EM methods
 .. [Ward1959] Ward, S.H. (1959). ‡
    AFMAG -- airborne and ground.
    *Geophysics*, 24(4), 761–787.
-   https://doi.org/10.1190/1.1438652
+   https://doi.org/10.1190/1.1438657
 
 .. [Liu2018] Liu, F., Huang, L., Pang, Y., Shi, Z., Xiao, P.,
    Fang, G. (2018). ‡

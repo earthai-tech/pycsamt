@@ -176,11 +176,14 @@ Desktop licences and updates |Feature|
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The desktop application stays free for teaching and research. When the
-30-day trial ends, a panel asks students and researchers for their
-institutional email; the pyCSAMT licence service checks the domain, signs a
-one-year key and emails it, and the user pastes it into the same panel.
-Anyone without an institutional address emails the author from the panel and
-receives a key within 48 hours. Keys remain verified offline.
+30-day trial ends, a panel asks which situation fits the user and shows only
+that step. Students and researchers give their institutional email; the
+pyCSAMT licence service checks the domain, signs a one-year key and emails
+it. Anyone without an institutional address prepares a request to the author
+from the panel and receives a key within 48 hours. Each key is bound to the
+computer that requested it, so it cannot be shared; one
+address receives keys for at most two computers a year. Keys remain verified
+offline.
 
 New releases are announced by a status-bar button. The installer downloads in
 the background, is checked against the published checksums, and installs only

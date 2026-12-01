@@ -55,6 +55,9 @@ class LicenseData:
     issued_at: _dt.datetime
     expires_at: Optional[_dt.datetime]  # None == perpetual license
     features: Tuple[str, ...] = ()
+    #: Machine ID the key is bound to; None for keys valid on any
+    #: computer (keys issued before machine binding, perpetual keys).
+    machine: Optional[str] = None
 
     @property
     def is_expired(self) -> bool:
@@ -78,8 +81,13 @@ def build_signing_payload(
     issued_at: Optional[_dt.datetime] = None,
     expires_at: Optional[_dt.datetime] = None,
     features: Tuple[str, ...] = (),
+    machine: Optional[str] = None,
 ) -> bytes:
     """The exact bytes that get signed / verified for a license.
+
+    ``machine`` binds the key to one computer's Machine ID; the field is
+    left out entirely for unbound keys, so their payloads keep the shape
+    they always had.
 
     Shared between :func:`verify_and_parse` and the issuing tool so the two
     can never silently drift into incompatible payload shapes.
@@ -92,6 +100,8 @@ def build_signing_payload(
         "expires": expires_at.isoformat() if expires_at else None,
         "features": list(features),
     }
+    if machine:
+        payload["machine"] = str(machine).strip().upper()
     return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode(
         "utf-8"
     )
@@ -152,6 +162,8 @@ def verify_and_parse(license_key: str) -> LicenseData:
             _dt.datetime.fromisoformat(expires_raw) if expires_raw else None
         )
         features = tuple(payload.get("features") or ())
+        machine_raw = payload.get("machine")
+        machine = str(machine_raw).strip().upper() if machine_raw else None
     except (KeyError, ValueError, TypeError) as exc:
         raise LicenseError("Malformed license payload.") from exc
 
@@ -161,4 +173,5 @@ def verify_and_parse(license_key: str) -> LicenseData:
         issued_at=issued_at,
         expires_at=expires_at,
         features=features,
+        machine=machine,
     )

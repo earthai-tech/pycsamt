@@ -49,7 +49,27 @@ logger = get_logger(__name__)
 
 # Availability checks
 
-_HAS_GDAL = GdalDataCheck._locate_gdal_data()
+
+def _osgeo_importable() -> bool:
+    """True when the GDAL Python bindings import.
+
+    A system GDAL (``gdal-config``, ``GDAL_DATA``) does not imply the
+    ``osgeo`` bindings for the running interpreter: CI images ship GDAL
+    while a given Python version may lack the bindings. Checking the
+    data directory alone selected the GDAL code path and then failed on
+    ``from osgeo import osr``.
+    """
+    try:
+        from osgeo import osr  # noqa: F401
+        from osgeo.ogr import OGRERR_NONE  # noqa: F401
+    except Exception:  # noqa: BLE001 - missing or broken bindings
+        return False
+    return True
+
+
+# GDAL is used only when its bindings import *and* its data are found;
+# otherwise every transform goes through pyproj.
+_HAS_GDAL = _osgeo_importable() and GdalDataCheck._locate_gdal_data()
 if not _HAS_GDAL:
     try:
         import pyproj  # noqa: F401

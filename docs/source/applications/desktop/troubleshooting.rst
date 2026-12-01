@@ -695,7 +695,8 @@ The message was filtered as spam, or a mistyped address received it.
 Wait a few minutes and check the spam or quarantine folder of the
 institutional mailbox. Check the address shown in the panel's message. A
 second request with the same address re-sends the same key, at most once a
-day. If the key still does not arrive, use **Email the author…**; see
+day. If the key still does not arrive, go back and choose **I don't have
+an institutional email** to ask the author; see
 :doc:`licensing_and_updates`.
 
 Licence Request Refused
@@ -704,37 +705,64 @@ Licence Request Refused
 **Symptom**
 
 The panel says that personal email providers cannot receive an academic
-licence, or that the domain is not recognised as a university or research
-institution.
+licence, that the domain is not recognised as a university or research
+institution, or that the address already received keys for two computers
+this year.
 
 **Likely cause**
 
-The address belongs to a free mail provider, or the institution's domain is
+The address belongs to a free mail provider; the institution's domain is
 not in the university list and has no academic suffix such as ``.edu`` or
-``.ac.xx``.
+``.ac.xx``; or keys were already issued for this address on two other
+computers within the year.
 
 **What to do**
 
 Use your university or institute address if you have one. Otherwise click
-**Email the author…**; a key arrives within 48 hours.
+**Request from the author instead**; a key for this computer arrives
+within 48 hours.
+
+Licence Key Needs An Internet Connection
+----------------------------------------
+
+**Symptom**
+
+**Activate** reports that activating the key needs an internet connection
+once.
+
+**Likely cause**
+
+A key from the author is tied to a computer at its first activation, which
+contacts the pyCSAMT licence service.
+
+**What to do**
+
+Connect the computer and click **Activate** again; pyCSAMT works offline
+afterwards. For a computer that is never online, ask the author again from
+**I don't have an institutional email** with **This computer is never
+connected to the internet** ticked; the key you receive activates offline.
 
 Licence Key Rejected
 --------------------
 
 **Symptom**
 
-**Activate** reports an invalid licence.
+**Activate** reports that the key is not valid, has expired, belongs to
+another computer, or is already active on two computers.
 
 **Likely cause**
 
-The key was copied incompletely (keys are long, single-line strings), extra
-characters were pasted, or the key has expired.
+The key was copied incompletely (keys are long, single-line strings), the
+key has expired, or it was issued for another computer -- for example a
+colleague's key, or a key requested before the computer was replaced.
 
 **What to do**
 
-Copy the whole key from the email again, in one piece, and paste it without
-surrounding text. Keys cannot be repaired by hand: any change breaks their
-signature. An expired key is replaced by requesting a new one.
+Copy the whole key from the email again and use **Paste**, which removes
+line breaks and spaces added by mail programs. Keys cannot be repaired by
+hand: any change breaks their signature. An expired key, or a key for
+another computer, is replaced by requesting a new one from this
+computer.
 
 Update Does Not Install
 -----------------------

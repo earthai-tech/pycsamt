@@ -31,11 +31,13 @@ from typing import Optional, Tuple
 # crash the import path" guarantee.
 
 # Public half of the pycsamt-desktop license-signing keypair (generated
-# 2026-09-23 for Phase 11). The matching private key is held by
-# earthai-tech outside this repository -- see the ``tools/issue_license.py``
-# docstring for how it is used to issue real keys.
+# 2026-12-01 for v2.7.0; replaces the 2026-09-23 pair, whose private key
+# was not kept). The matching private key is held by earthai-tech outside
+# this repository and set as PYCSAMT_LICENSE_PRIVATE_KEY on the licence
+# service -- see ``tools/issue_license.py`` for issuing keys by hand.
+# Keys signed with it are accepted from v2.7.0 on.
 PUBLIC_KEY_HEX = (
-    "d16b9956ca773741aea0929f1451f8ff5eb46dca82bc7d7cc19d4a8f9ee0cae1"
+    "dc59b728af7032beadba63223c51c1f6787bd36c23845d41069e46daa5965e6f"
 )
 
 

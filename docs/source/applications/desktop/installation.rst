@@ -128,37 +128,17 @@ Licensing
 ---------
 
 The installer and the ``pip``-installed package are the same software with
-the same features either way — licensing only gates how long it keeps
-running, not which tools are available.
+the same features either way; licensing only decides how long the desktop
+application keeps opening, not which tools are available.
 
-Trial
-   Every fresh install starts a 30-day full-feature trial, timed from first
-   launch. When it ends, the app opens straight to a license-key prompt
-   instead of the main window.
+* Every fresh install starts a **30-day full-feature trial**.
+* **Students and researchers** then receive a free **one-year licence** by
+  entering their institutional email in the app; the key arrives by email.
+* **Everyone else** requests a key from the author from the same panel and
+  receives it within 48 hours.
 
-Academic and educational use
-   Free for coursework, research, and teaching. Paste this key into
-   **Preferences ▸ License** (or the trial-expiry dialog's key field):
-
-   .. comment
-      Insert the current academic key here once issued, e.g.:
-      .. code-block:: text
-
-         <academic-key-string>
-
-      Re-issued yearly (365-day validity) — replace this block each time a
-      new one is generated with:
-      issue_license.py --customer "Academic / Educational Use" --days 365
-      --feature edu
-
-   *(Academic key not yet published — check back after the v2.6.4 release,
-   or contact earthai-tech directly in the meantime.)*
-
-Professional use
-   Contact `earthai-tech <https://pycsamt.org/>`__ to purchase a license.
-   You will receive a key by the same **Preferences ▸ License** field once
-   payment is arranged — there is no separate "professional build" to
-   install.
+Keys are checked offline, and the app tells you when a new version is out and
+installs it when you choose. :doc:`licensing_and_updates` explains each step.
 
 Install The Desktop Extra
 -------------------------

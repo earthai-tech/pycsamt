@@ -678,6 +678,86 @@ Then relaunch:
 
    pycsamt-desktop
 
+Licence Key Does Not Arrive
+---------------------------
+
+**Symptom**
+
+After **Email my licence key**, the panel reports that the key was sent, but
+no email arrives.
+
+**Likely cause**
+
+The message was filtered as spam, or a mistyped address received it.
+
+**What to do**
+
+Wait a few minutes and check the spam or quarantine folder of the
+institutional mailbox. Check the address shown in the panel's message. A
+second request with the same address re-sends the same key, at most once a
+day. If the key still does not arrive, use **Email the author…**; see
+:doc:`licensing_and_updates`.
+
+Licence Request Refused
+-----------------------
+
+**Symptom**
+
+The panel says that personal email providers cannot receive an academic
+licence, or that the domain is not recognised as a university or research
+institution.
+
+**Likely cause**
+
+The address belongs to a free mail provider, or the institution's domain is
+not in the university list and has no academic suffix such as ``.edu`` or
+``.ac.xx``.
+
+**What to do**
+
+Use your university or institute address if you have one. Otherwise click
+**Email the author…**; a key arrives within 48 hours.
+
+Licence Key Rejected
+--------------------
+
+**Symptom**
+
+**Activate** reports an invalid licence.
+
+**Likely cause**
+
+The key was copied incompletely (keys are long, single-line strings), extra
+characters were pasted, or the key has expired.
+
+**What to do**
+
+Copy the whole key from the email again, in one piece, and paste it without
+surrounding text. Keys cannot be repaired by hand: any change breaks their
+signature. An expired key is replaced by requesting a new one.
+
+Update Does Not Install
+-----------------------
+
+**Symptom**
+
+The update dialog reports a failed download or a checksum mismatch, or the
+old version starts again after **Restart and install now**.
+
+**Likely cause**
+
+The connection dropped during the download, a proxy altered the file, or the
+quit was cancelled (for example in the unsaved-edits dialog), which keeps the
+update pending.
+
+**What to do**
+
+Click the status-bar update button again to retry the download; a file that
+fails verification is deleted automatically. If you cancelled the quit, the
+update installs the next time pyCSAMT closes. You can always download the
+installer from the release page and run it over the existing installation;
+your licence and settings are kept.
+
 What To Include In A Bug Report
 -------------------------------
 

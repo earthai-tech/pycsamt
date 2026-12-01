@@ -1,96 +1,239 @@
-# Author: LKouadio <etanoyau@gmail.com>
+# Author: LKouadio
 # License: LGPL-3.0
 """
-LicenseExpiredDialog -- the hard-block trial/license gate.
+LicenseExpiredDialog -- the panel shown when the trial or licence ends.
 
-Product decision (PYCSAMT-DESKTOP-V2.6-MODERNIZATION-PLAN.md, Phase 11 /
-Section 4): when no active trial or license is found, the app does not open
-in a degraded/read-only mode -- it shows this modal dialog instead and, if
-the user doesn't activate a key, quits entirely. Wiring this into the
-startup sequence (calling it from the splash screen before ``MainWindow``
-is shown) is Phase 12's job; this module only builds the dialog itself, so
-Phase 12 can consume it as ``dlg.exec() == QDialog.DialogCode.Accepted``
-== "proceed to MainWindow", anything else == "quit".
+The app never opens without an active trial or a valid licence. When the
+30-day trial ends (or a licence expires or fails verification), this modal
+panel offers three routes, top to bottom:
+
+1. **Students and researchers** enter their name, institution and
+   institutional email; the licence service emails them a free one-year
+   key (:mod:`pycsamt.app.desktop.licensing.academic`). The request runs
+   in a worker thread so the panel stays responsive.
+2. **No institutional email?** opens a pre-filled email to the licence
+   contact, who replies with a key within 48 hours.
+3. **Already have a key?** pastes it into the embedded
+   :class:`~pycsamt.app.desktop.widgets.license_page.LicensePage`; the
+   panel closes as soon as activation succeeds.
+
+``dlg.exec() == QDialog.DialogCode.Accepted`` means "continue to the main
+window"; anything else means "quit".
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QUrl
+from collections.abc import Callable
+
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QDialog,
+    QFormLayout,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
 from .. import branding
+from ..licensing import academic
 from ..licensing.interfaces import LicenseManager, LicenseStatus
 from ..widgets.license_page import LicensePage
 
 
-class LicenseExpiredDialog(QDialog):
-    """Blocking gate shown when :meth:`LicenseManager.status` is not
-    ``TRIAL_ACTIVE``/``LICENSED``.
+class _Signals(QObject):
+    done = Signal(object)  # academic.AcademicResult
 
-    Embeds :class:`~pycsamt.app.desktop.widgets.license_page.LicensePage`
-    for the actual key-entry/activation UI (no duplicated logic), adds a
-    "Buy a license…" link and an explicit "Exit" button, and auto-accepts
-    itself the moment activation succeeds
-    (:attr:`LicensePage.activated <pycsamt.app.desktop.widgets.license_page.LicensePage.activated>`).
+
+class _RequestJob(QRunnable):
+    """Runs one academic-licence request off the GUI thread."""
+
+    def __init__(self, fn: Callable[[], academic.AcademicResult]) -> None:
+        super().__init__()
+        self.signals = _Signals()
+        self._fn = fn
+
+    def run(self) -> None:  # pragma: no cover - exercised via signals
+        try:
+            result = self._fn()
+        except Exception as exc:  # noqa: BLE001 - shown to the user
+            result = academic.AcademicResult("error", str(exc))
+        self.signals.done.emit(result)
+
+
+class LicenseExpiredDialog(QDialog):
+    """Blocking gate shown when the status is not ``TRIAL_ACTIVE`` or
+    ``LICENSED``.
+
+    Parameters
+    ----------
+    license_manager : LicenseManager
+        Persists and verifies the key pasted by the user.
+    parent : QWidget, optional
+    request_fn : callable, optional
+        ``(email, name, institution) -> AcademicResult``; defaults to
+        :func:`~pycsamt.app.desktop.licensing.academic.request_academic_key`.
+        Tests inject a stub so nothing touches the network.
+    run_inline : bool, default False
+        Run the request on the calling thread (tests).
     """
 
     def __init__(
         self,
         license_manager: LicenseManager,
         parent: QWidget | None = None,
+        *,
+        request_fn: Callable[..., academic.AcademicResult] | None = None,
+        run_inline: bool = False,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"{branding.APP_DISPLAY_NAME} — License required")
-        self.setMinimumWidth(440)
+        self.setMinimumWidth(520)
         self.setModal(True)
         self._manager = license_manager
+        self._request_fn = request_fn or self._default_request
+        self._run_inline = run_inline
+        self._job: _RequestJob | None = None
         self._build_ui()
 
+    # ── UI ────────────────────────────────────────────────────────────
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
         root.setSpacing(12)
 
         status = self._manager.status()
         if status == LicenseStatus.TRIAL_EXPIRED:
-            headline = "Your free trial has ended."
+            headline = "Your 30-day free trial has ended."
         elif status == LicenseStatus.INVALID:
-            headline = "Your license could not be verified."
+            headline = ("Your license could not be verified or has "
+                        "expired.")
         else:
             headline = "A license or active trial is required to continue."
-        self._title_lbl = QLabel(f"<b>{headline}</b>")
+        self._title_lbl = QLabel(f"<b style='font-size:15px'>{headline}</b>")
         self._title_lbl.setWordWrap(True)
         root.addWidget(self._title_lbl)
 
-        note = QLabel(
-            "Enter a license key below to continue, or get one from the "
-            f"link below. {branding.APP_DISPLAY_NAME} will close if you "
-            "exit without activating."
+        intro = QLabel(
+            f"{branding.APP_DISPLAY_NAME} is free for students and "
+            "researchers: a one-year licence is sent to your institutional "
+            "email. Without one, ask the author for a key."
         )
-        note.setWordWrap(True)
-        note.setObjectName("InfoLabel")
-        root.addWidget(note)
+        intro.setWordWrap(True)
+        intro.setObjectName("InfoLabel")
+        root.addWidget(intro)
 
+        # 1. academic licence
+        box = QGroupBox("Students and researchers — free one-year licence")
+        form = QFormLayout(box)
+        self._name_edit = QLineEdit()
+        self._name_edit.setPlaceholderText("Your full name")
+        self._inst_edit = QLineEdit()
+        self._inst_edit.setPlaceholderText("University or research institute")
+        self._email_edit = QLineEdit()
+        self._email_edit.setPlaceholderText("you@university.edu")
+        form.addRow("Name", self._name_edit)
+        form.addRow("Institution", self._inst_edit)
+        form.addRow("Institutional email", self._email_edit)
+        row = QHBoxLayout()
+        self._request_btn = QPushButton("Email my licence key")
+        self._request_btn.setDefault(True)
+        self._request_btn.clicked.connect(self._on_request)
+        row.addWidget(self._request_btn)
+        row.addStretch()
+        form.addRow(row)
+        self._request_msg = QLabel("")
+        self._request_msg.setWordWrap(True)
+        form.addRow(self._request_msg)
+        root.addWidget(box)
+
+        # 2. manual route
+        manual = QGroupBox("No institutional email?")
+        mlay = QHBoxLayout(manual)
+        mtxt = QLabel(
+            "Email the author; you will receive a licence key within "
+            f"{academic.MANUAL_REPLY_HOURS} hours."
+        )
+        mtxt.setWordWrap(True)
+        mlay.addWidget(mtxt, 1)
+        self._contact_btn = QPushButton("Email the author…")
+        self._contact_btn.clicked.connect(self._open_contact)
+        mlay.addWidget(self._contact_btn)
+        root.addWidget(manual)
+        # kept for callers that used the former "Buy a license…" button
+        self._buy_btn = self._contact_btn
+
+        # 3. key entry
+        keybox = QGroupBox("Already have a key?")
+        klay = QVBoxLayout(keybox)
         self._license_page = LicensePage(license_manager=self._manager)
         self._license_page.activated.connect(self.accept)
-        root.addWidget(self._license_page)
+        # The page ends with a stretch meant for its Settings tab; inside
+        # this panel it would only leave a gap.
+        page_lay = self._license_page.layout()
+        last = page_lay.itemAt(page_lay.count() - 1)
+        if last is not None and last.spacerItem() is not None:
+            page_lay.removeItem(last)
+        page_lay.setContentsMargins(0, 0, 0, 0)
+        klay.addWidget(self._license_page)
+        root.addWidget(keybox)
 
         btn_row = QHBoxLayout()
-        self._buy_btn = QPushButton("Buy a license…")
-        self._buy_btn.clicked.connect(self._open_buy_page)
-        btn_row.addWidget(self._buy_btn)
+        note = QLabel(
+            f"{branding.APP_DISPLAY_NAME} closes if you exit without "
+            "activating."
+        )
+        note.setObjectName("InfoLabel")
+        btn_row.addWidget(note)
         btn_row.addStretch()
         self._exit_btn = QPushButton("Exit")
         self._exit_btn.clicked.connect(self.reject)
         btn_row.addWidget(self._exit_btn)
         root.addLayout(btn_row)
 
-    def _open_buy_page(self) -> None:
-        QDesktopServices.openUrl(QUrl(branding.URL_DOCS))
+    # ── behaviour ─────────────────────────────────────────────────────
+    @staticmethod
+    def _default_request(email, name, institution):
+        return academic.request_academic_key(
+            email, name, institution, app_version=branding.get_version()
+        )
+
+    def _on_request(self) -> None:
+        email = self._email_edit.text()
+        name = self._name_edit.text()
+        inst = self._inst_edit.text()
+        problem = academic.precheck_email(email)
+        if problem is None and not (name.strip() and inst.strip()):
+            problem = "Enter your name and your institution."
+        if problem:
+            self._show_result(academic.AcademicResult("invalid", problem))
+            return
+        self._request_btn.setEnabled(False)
+        self._request_msg.setText("Requesting your licence…")
+        call = lambda: self._request_fn(email, name, inst)  # noqa: E731
+        if self._run_inline:
+            self._show_result(call())
+            return
+        self._job = _RequestJob(call)
+        self._job.signals.done.connect(self._show_result)
+        QThreadPool.globalInstance().start(self._job)
+
+    def _show_result(self, result: academic.AcademicResult) -> None:
+        self._request_btn.setEnabled(True)
+        color = {"sent": "#16a34a", "not_institutional": "#b45309",
+                 "rate_limited": "#b45309"}.get(result.status, "#dc2626")
+        self._request_msg.setText(
+            f"<span style='color:{color}'>{result.message}</span>"
+        )
+        if result.ok:
+            self._license_page._key_edit.setFocus()
+
+    def _open_contact(self) -> None:
+        QDesktopServices.openUrl(QUrl(academic.manual_request_mailto(
+            self._name_edit.text().strip(),
+            self._inst_edit.text().strip(),
+            branding.get_version(),
+        )))

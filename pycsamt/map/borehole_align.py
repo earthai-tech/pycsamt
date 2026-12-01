@@ -101,7 +101,7 @@ def surface_from_sections(
     us: list[float] = []
     zs: list[float] = []
     for u_values, z_values in sections:
-        for u, z in zip(u_values, z_values):
+        for u, z in zip(u_values, z_values, strict=False):
             if np.isfinite(u) and np.isfinite(z):
                 us.append(float(u))
                 zs.append(float(z))

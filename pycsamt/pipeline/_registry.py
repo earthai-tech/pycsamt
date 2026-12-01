@@ -146,7 +146,7 @@ class StepSpec:
     override_fn:
         Direct callable override.  When set, *mod* / *fn_name* are ignored.
     origin:
-        ``"builtin"`` for the 47 steps shipped with pyCSAMT (default), or
+        ``"builtin"`` for the steps shipped with pyCSAMT (default), or
         ``"plugin"`` for anything added via :func:`register_step`.  Stamped
         automatically by :func:`register_step` — callers never need to set it.
     """
@@ -1006,7 +1006,7 @@ def register_step(
 ) -> StepSpec:
     """Register a third-party :class:`StepSpec` into the pipeline registry.
 
-    This is the extension point for anything outside the 47 steps shipped
+    This is the extension point for anything outside the steps shipped
     with pyCSAMT — a plugin package (see :func:`pycsamt.pipeline.discover_plugins`)
     or a one-off custom step defined in a user script.  Once registered, the
     step is usable everywhere a built-in step is: ``Step(code)``, the CLI

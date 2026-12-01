@@ -11,7 +11,7 @@
   <a href="https://opensource.org/licenses/LGPL-3.0"><img alt="License" src="https://img.shields.io/badge/license-LGPL--3.0-blue"/></a>
   <img alt="Semver" src="https://img.shields.io/badge/semver-2.0.0-informational"/>
   <br/>
-  <img alt="Python" src="https://img.shields.io/badge/python-3.9%20%7C%203.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue?logo=python&logoColor=white"/>
+  <img alt="Python" src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue?logo=python&logoColor=white"/>
   <img alt="Backends" src="https://img.shields.io/badge/backend-PyTorch%20%7C%20TensorFlow-EE4C2C?logo=pytorch&logoColor=white"/>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey"/>
   <a href="https://github.com/astral-sh/ruff"><img alt="Code style: ruff" src="https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black"/></a>
@@ -23,7 +23,9 @@
   <a href="https://github.com/earthai-tech/pycsamt/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/earthai-tech/pycsamt?style=flat&color=yellow"/></a>
   <img alt="Code size" src="https://img.shields.io/github/languages/code-size/earthai-tech/pycsamt"/>
   <br/>
-  <a href="https://doi.org/10.5281/zenodo.22660675"><img alt="DOI" src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.22660675-blue"/></a>
+  <a href="https://doi.org/10.5281/zenodo.24711821"><img alt="Version" src="https://img.shields.io/badge/version-2.7.0-blue"/></a>
+  <a href="https://doi.org/10.5281/zenodo.24711821"><img alt="DOI v2.7.0" src="https://img.shields.io/badge/DOI%20v2.7.0-10.5281%2Fzenodo.24711821-blue"/></a>
+  <a href="https://doi.org/10.5281/zenodo.5542660"><img alt="DOI all versions" src="https://img.shields.io/badge/DOI%20all%20versions-10.5281%2Fzenodo.5542660-lightblue"/></a>
   <a href="https://github.com/earthai-tech/pycsamt/blob/v2/CODE_OF_CONDUCT.md"><img alt="Contributor Covenant" src="https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg"/></a>
 </div>
 
@@ -69,7 +71,7 @@ publication-ready results.
   pseudosections.
 - 🤖 **Pipelines, agents & apps** — reproducible YAML/JSON/Python workflows,
   LLM-driven agents (Anthropic, OpenAI, Gemini), a web dashboard, and a
-  desktop GUI.
+  [desktop GUI](https://youtu.be/KVJnxQJ70-0).
 
 ## 🚀 Installation
 
@@ -87,12 +89,23 @@ Requires **Python 3.10+**.
 Prefer point-and-click? Download the ready-made desktop suite (Profile, Map,
 QC, Correction, Forward, Inversion, Interpretation, Airborne EM, AI agents):
 
+<p align="center">
+  <a href="https://youtu.be/KVJnxQJ70-0">
+    <img src="https://img.youtube.com/vi/KVJnxQJ70-0/maxresdefault.jpg" alt="pyCSAMT Desktop demo on YouTube" width="640"/>
+  </a>
+  <br/>
+  <em>Watch the demo: installation, interface and a complete geophysical workflow.</em>
+</p>
+
 | Platform | Download | Install |
 |---|---|---|
 | Windows 10/11 (64-bit) | [**pycsamt-desktop-setup.exe**](https://github.com/earthai-tech/pycsamt/releases/latest/download/pycsamt-desktop-setup.exe) | Run the installer. SmartScreen warns on unsigned builds: **More info → Run anyway**. |
 | Linux (x86-64) | [**pycsamt-desktop-linux-x86_64.sh**](https://github.com/earthai-tech/pycsamt/releases/latest/download/pycsamt-desktop-linux-x86_64.sh) | `chmod +x pycsamt-desktop-linux-x86_64.sh && ./pycsamt-desktop-linux-x86_64.sh` (no root needed) |
 
-Every install starts a 30-day full-feature trial. Checksums, older versions
+Every install starts a 30-day full-feature trial. Students and researchers
+then get a free one-year licence by entering their institutional email in the
+app; anyone else can request a key from the author. The app tells you when a
+new version is out and installs it when you choose. Checksums, older versions
 and details are on the
 [releases page](https://github.com/earthai-tech/pycsamt/releases) and in the
 [desktop installation guide](https://pycsamt.org/applications/desktop/installation.html).
@@ -163,14 +176,16 @@ PlotResponse(result).plot(max_rx=6, savefig="response.pdf")
 PlotModel(result).plot(cmap="turbo_r", savefig="section.pdf")
 ```
 
-Physics-informed inversion from site data and a forward operator:
+Physics-informed inversion of a profile, with each datum weighted by its
+error (needs PyTorch or TensorFlow):
 
 ```python
-from pycsamt.ai.inversion import PINN2D
+from pycsamt.ai.inversion import PINNInverter2D
 
-inv = PINN2D(n_layers=64, epochs=3000, backend="torch")
-model = inv.fit(sites, frequencies=freqs)
-model.plot_section()
+inv = PINNInverter2D("data/edi/", n_layers=12, depth_max=2000.0,
+                     epochs=600, weighting="errors").fit()
+section = inv.resistivity_section()      # log10(rho), (n_layers, n_stations)
+print(inv.normalized_rms())              # misfit in units of the data errors
 ```
 
 Ingest IoT field telemetry, quality-control it at the edge, and hand it
@@ -200,6 +215,55 @@ pycsamt pipe run --config pipeline.yaml --survey data/edi/ --out outputs/run01/
 
 </details>
 
+<details>
+<summary><b>Working with MTpy v2 objects</b></summary>
+
+pyCSAMT reads and writes MTpy v2 stations and surveys in memory — arrays
+and station metadata are copied directly, with no intermediate EDI file —
+and every `pycsamt.emtools` function accepts an `MTData` as it is
+(`pip install "pycsamt[mtpy]"`):
+
+```python
+from pathlib import Path
+
+from mtpy import MT
+from mtpy.core import MTData
+
+from pycsamt import emtools
+from pycsamt.site import Sites
+from pycsamt.transformers import from_mtpy, to_mtpy
+
+# One MTpy station -> pyCSAMT Site
+mt = MT("data/MT/broken-hill/edis/BH_1_imp.edi")
+mt.read()
+site = from_mtpy(mt)
+print(site.name, site.z.shape)           # BH_1_imp (96, 2, 2)
+
+# A whole MTpy survey ...
+stations = []
+for fn in sorted(Path("data/MT/broken-hill/edis").glob("BH_*.edi")):
+    m = MT(fn)
+    m.read()
+    m.station = fn.stem                  # EDI files without DATAID stay distinct
+    stations.append(m)
+md = MTData()
+md.add_station(stations, survey_id="broken_hill")
+
+# ... goes straight into any pyCSAMT analysis function
+skew = emtools.skew_table(md)
+
+# ... or becomes pyCSAMT Sites, and returns to MTpy unchanged
+sites = Sites.from_mtpy(md)              # 21 sites
+md_back = to_mtpy(sites)                 # MTData
+mt_back = site.to_mtpy()                 # MT
+```
+
+Missing values, which MTpy stores as zeros, become NaN in pyCSAMT and
+zeros again on the way back. See the
+[MTpy interoperability guide](https://pycsamt.org/user_guide/mtpy_interop.html).
+
+</details>
+
 ## 🖥️ Interfaces
 
 | Python API | CLI | Web dashboard | Desktop GUI |
@@ -212,13 +276,27 @@ The desktop GUI also ships as a standalone installer — see
 
 ## 📖 Citation
 
-If pyCSAMT contributes to published research, please cite
+If pyCSAMT contributes to published research, please cite the software
+version you used — v2.7.0 is archived as
+[10.5281/zenodo.24711821](https://doi.org/10.5281/zenodo.24711821)
+([all versions](https://doi.org/10.5281/zenodo.5542660)) — and
 [Kouadio et al. (2022), *J. Applied Geophysics*](https://doi.org/10.1016/j.jappgeo.2022.104647).
 
 <details>
 <summary><b>BibTeX</b></summary>
 
 ```bibtex
+@software{pycsamt_v2_7_0,
+  author    = {Kouadio, Kouao Laurent},
+  title     = {pyCSAMT v2.7.0: an open framework for reproducible
+               electromagnetic geophysics},
+  year      = {2026},
+  version   = {2.7.0},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.24711821},
+  url       = {https://doi.org/10.5281/zenodo.24711821}
+}
+
 @article{Kouadio2022,
   author  = {Kouadio, K. L. and Liu, R. and Mi, B. and Liu, C.},
   title   = {pyCSAMT: An alternative Python toolbox for groundwater exploration

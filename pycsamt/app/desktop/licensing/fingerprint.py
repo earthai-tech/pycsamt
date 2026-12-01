@@ -120,3 +120,29 @@ def machine_fingerprint() -> str:
             ]
         )
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+
+
+def format_machine_id(fingerprint: str) -> str:
+    """Licence Machine ID derived from a fingerprint.
+
+    Sixteen upper-case hex digits in groups of four, e.g.
+    ``"3F2A-9C1B-77D0-E4A8"``: short enough to read out or type into an
+    email, and derived with its own prefix so it reveals nothing of the
+    trial fingerprint.
+
+    Examples
+    --------
+    >>> format_machine_id("0" * 32)
+    '390D-8696-369D-78DE'
+    """
+    digest = hashlib.sha256(
+        ("pycsamt-licence|" + fingerprint).encode("utf-8")
+    ).hexdigest()[:16].upper()
+    return "-".join(digest[i:i + 4] for i in range(0, 16, 4))
+
+
+def machine_id() -> str:
+    """Machine ID of this computer, as shown to users and bound into
+    licence keys (see :func:`format_machine_id`)."""
+    return format_machine_id(machine_fingerprint())
+

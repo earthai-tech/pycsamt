@@ -323,13 +323,15 @@ does more work per time gate than a closed-form impedance recursion.
    (30,)
    >>> print(response.to_array().shape)
    (30,)
-   >>> print(np.all(response.dBz_dt > 0))
+   >>> print(np.all(response.dBz_dt < 0))
    True
 
 For TDEM responses:
 
 * ``response.times`` has shape ``(n_times,)``;
-* ``response.dBz_dt`` has shape ``(n_times,)``;
+* ``response.dBz_dt`` has shape ``(n_times,)`` and holds the step-off
+  :math:`\partial B_z/\partial t` in T s\ :sup:`-1`, negative because
+  the field decays after switch-off;
 * ``response.to_array()`` returns a log-scaled decay feature vector by default.
 
 A clean step-off response should stay single-signed and decay smoothly across
@@ -342,14 +344,15 @@ than only checking shapes:
    >>> import matplotlib.pyplot as plt
 
    >>> fig, ax = plt.subplots(figsize=(7, 5))
-   >>> _ = ax.loglog(times * 1e3, response.dBz_dt, "o-", ms=4, color="#1f77b4", label="dBz/dt")
+   >>> decay = np.abs(response.dBz_dt)
+   >>> _ = ax.loglog(times * 1e3, decay, "o-", ms=4, color="#1f77b4", label="|dBz/dt|")
 
    >>> t_ref = times[-6:]
-   >>> ref = response.dBz_dt[-6] * (t_ref / times[-6]) ** (-2.5)
+   >>> ref = decay[-6] * (t_ref / times[-6]) ** (-2.5)
    >>> _ = ax.loglog(t_ref * 1e3, ref, "--", color="0.4", lw=1.3, label=r"$t^{-5/2}$ reference")
 
    >>> _ = ax.set_xlabel("time (ms)")
-   >>> _ = ax.set_ylabel(r"$dB_z/dt$ (arb. units)")
+   >>> _ = ax.set_ylabel(r"$|dB_z/dt|$ (T s$^{-1}$)")
    >>> _ = ax.set_title("TEM1DForward step-off decay -- 3-layer model")
    >>> _ = ax.legend()
    >>> _ = ax.grid(True, which="both", alpha=0.3)

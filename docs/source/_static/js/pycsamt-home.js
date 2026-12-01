@@ -5,7 +5,7 @@
  *  3. Count-up animation on the stats bar.
  *  4. Rotating survey-method keyword in the hero subtitle.
  *  5. Hero background carousel (slides + dots, auto-advance).
- *  6. Typewriter animation on the code-in-action tabs.
+ *  6. (code-in-action tabs are played by js/code-action.js)
  *  7. Click-to-copy on the "pip install pycsamt" workflow-strip pill.
  *  8. Tap/keyboard toggle for the six flip cards (CSS handles hover
  *     and :focus-within on its own; this is the explicit control).
@@ -198,130 +198,9 @@
       playSlides();
     }
 
-    /* ---- 6. typewriter animation on the code-in-action tabs ------------- */
-    /* Refills the pygments text nodes character by character, so syntax
-     * colouring is preserved while the code "types itself". Runs when a
-     * tab is toggled and once when the panel first scrolls into view.
-     * Any click inside the panel fast-forwards to the full snippet, which
-     * also guarantees sphinx-copybutton always copies complete code. */
-    var codePanel = home.querySelector(".pyc-code-panel");
-    if (codePanel && !reduceMotion) {
-      var finishCurrent = null;
-
-      var typePane = function (pane) {
-        if (finishCurrent) finishCurrent();
-        var pre = pane.querySelector("div.highlight pre");
-        if (!pre) return;
-
-        var walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT, null);
-        var nodes = [];
-        while (walker.nextNode()) nodes.push(walker.currentNode);
-        var originals = [];
-        var total = 0;
-        nodes.forEach(function (n) {
-          originals.push(n.nodeValue);
-          total += n.nodeValue.length;
-        });
-        if (!total || total > 1500) return;
-
-        // Reserve the final height so the panel does not grow line by line.
-        pre.style.minHeight = pre.offsetHeight + "px";
-        nodes.forEach(function (n) {
-          n.nodeValue = "";
-        });
-
-        var cursor = document.createElement("span");
-        cursor.className = "pyc-type-cursor";
-        pre.appendChild(cursor);
-
-        var ni = 0;
-        var ci = 0;
-        var timer = null;
-        var done = false;
-
-        var finish = function () {
-          if (done) return;
-          done = true;
-          if (timer) window.clearTimeout(timer);
-          nodes.forEach(function (n, k) {
-            n.nodeValue = originals[k];
-          });
-          if (cursor.parentNode) cursor.parentNode.removeChild(cursor);
-          pre.style.minHeight = "";
-          if (finishCurrent === finish) finishCurrent = null;
-        };
-        finishCurrent = finish;
-
-        var step = function () {
-          if (done) return;
-          while (ni < nodes.length && !originals[ni].length) ni++;
-          if (ni >= nodes.length) {
-            finish();
-            return;
-          }
-          ci++;
-          var ch = originals[ni].charAt(ci - 1);
-          nodes[ni].nodeValue = originals[ni].slice(0, ci);
-          var host = nodes[ni].parentNode;
-          if (
-            host &&
-            (cursor.parentNode !== host ||
-              cursor.previousSibling !== nodes[ni])
-          ) {
-            host.insertBefore(cursor, nodes[ni].nextSibling);
-          }
-          if (ci >= originals[ni].length) {
-            ni++;
-            ci = 0;
-          }
-          var delay = 4 + Math.random() * 10;
-          if (ch === "\n") delay = 75;
-          else if (ch === " ") delay = 2;
-          timer = window.setTimeout(step, delay);
-        };
-        step();
-      };
-
-      var tabInputs = codePanel.querySelectorAll(".sd-tab-set > input");
-      var tabPanes = codePanel.querySelectorAll(".sd-tab-content");
-      tabInputs.forEach(function (inp, k) {
-        inp.addEventListener("change", function () {
-          if (inp.checked && tabPanes[k]) typePane(tabPanes[k]);
-        });
-      });
-
-      // First time the panel scrolls into view, type the active tab.
-      var typeActivePane = function () {
-        tabInputs.forEach(function (inp, k) {
-          if (inp.checked && tabPanes[k]) typePane(tabPanes[k]);
-        });
-      };
-      if ("IntersectionObserver" in window) {
-        var pio = new IntersectionObserver(
-          function (entries) {
-            entries.forEach(function (entry) {
-              if (entry.isIntersecting) {
-                typeActivePane();
-                pio.disconnect();
-              }
-            });
-          },
-          { threshold: 0.25 }
-        );
-        pio.observe(codePanel);
-      } else {
-        typeActivePane();
-      }
-
-      // Capture-phase: fast-forward before copy buttons or labels react.
-      codePanel.addEventListener(
-        "click",
-        function () {
-          if (finishCurrent) finishCurrent();
-        },
-        true
-      );
-    }
+    /* ---- 6. code-in-action tabs: animated by js/code-action.js -------- */
+    /* (A second typewriter here used to type the same panel at the same
+     * time, which made the code jump; the player owns the panel alone.) */
 
     /* ---- 7. install-pill click-to-copy ---------------------------------- */
     var installBtn = home.querySelector(".pyc-flow-install");

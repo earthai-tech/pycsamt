@@ -292,21 +292,19 @@ and phase. The backend-neutral mapping therefore uses ``times`` and
    >>> result = InversionWorkflow(cfg).run()
 
    >>> print(result.summary())
-   InversionResult(method='tdem', dimension='1d', backend='builtin', status='needs_review', rms=5.01e-07)
+   InversionResult(method='tdem', dimension='1d', backend='builtin', status='converged', rms=7.7e-08)
    >>> recovered = result.model
    >>> print("recovered resistivities:", np.round(recovered.resistivities, 1))
-   recovered resistivities: [ 60.  250.  844.4]
+   recovered resistivities: [ 60.  250.  890.9]
    >>> print("truth resistivities:    ", truth.resistivity)
    truth resistivities:     [ 60. 250. 900.]
 
 The top two layers recover almost exactly; the resistive basal layer is
-underestimated by about 6% (844 vs. 900 Ω·m), the expected pattern for TEM --
-sensitivity to a deep, resistive target decays faster than to a shallow or
+underestimated by about 1% (890.9 vs. 900 Ω·m), the expected pattern for TEM
+-- sensitivity to a deep, resistive target decays faster than to a shallow or
 conductive one, since the diffusing current smoke-ring has to reach it first.
-``status`` reads ``'needs_review'`` rather than ``'converged'`` here only
-because ``max_iter=8`` (kept small for a fast documentation build) is reached
-before SciPy's own strict internal tolerance is satisfied -- the RMS is
-already essentially zero, so this is a budget label, not a quality problem.
+The inversion converges within the ``max_iter=8`` budget kept small for a
+fast documentation build.
 
 ``TEM1DForward`` carries only the transmitter geometry (``loop_radius``, and
 ``moment`` if set away from its default); thread the same values into

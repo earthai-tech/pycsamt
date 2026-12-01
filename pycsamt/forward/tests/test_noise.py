@@ -153,7 +153,9 @@ def test_gaussian_noise_tem_dispatch_path():
     assert noisy.dBz_dt.shape == resp.dBz_dt.shape
     # sign must be preserved (only magnitude is perturbed in log space)
     assert np.array_equal(np.sign(noisy.dBz_dt), np.sign(resp.dBz_dt))
-    assert not np.allclose(noisy.dBz_dt, resp.dBz_dt)
+    # dBz/dt is ~1e-8..1e-14 T/s, below allclose's default atol=1e-8,
+    # so compare relative differences only.
+    assert not np.allclose(noisy.dBz_dt, resp.dBz_dt, atol=0.0)
 
 
 def test_gaussian_noise_tem_reproducible_with_seed():
@@ -217,7 +219,9 @@ def test_multiplicative_noise_tem_path():
     noisy = MultiplicativeNoise(sigma_log10=0.1).apply(resp, seed=6)
 
     assert np.array_equal(np.sign(noisy.dBz_dt), np.sign(resp.dBz_dt))
-    assert not np.allclose(noisy.dBz_dt, resp.dBz_dt)
+    # dBz/dt is ~1e-8..1e-14 T/s, below allclose's default atol=1e-8,
+    # so compare relative differences only.
+    assert not np.allclose(noisy.dBz_dt, resp.dBz_dt, atol=0.0)
 
 
 def test_multiplicative_noise_reproducible_with_seed():

@@ -26,6 +26,13 @@ Usage
         --solver tem \\
         --format json
 
+    # TEM with a 50 m loop and a 20 microsecond linear turn-off ramp
+    pycsamt forward run \\
+        --resistivities 200,5,1000 \\
+        --thicknesses 100,500 \\
+        --solver tem --times 1e-5:1e-2 --n-times 25 \\
+        --loop-radius 50 --ramp-time 2e-5
+
     # restrict frequency band, CSV for further processing
     pycsamt forward run \\
         --resistivities 50,500,20,800 \\
@@ -120,6 +127,42 @@ from ._base import forward
     metavar="INT",
     help="Number of log-spaced frequencies between FMIN and FMAX.",
 )
+@click.option(
+    "--times",
+    "time_range",
+    type=FreqRange(),
+    default="1e-5:1e-2",
+    show_default=True,
+    metavar="TMIN:TMAX",
+    help="Time range in s after the turn-off (--solver tem).",
+)
+@click.option(
+    "--n-times",
+    type=click.IntRange(min=2),
+    default=30,
+    show_default=True,
+    metavar="INT",
+    help="Number of log-spaced times between TMIN and TMAX.",
+)
+@click.option(
+    "--loop-radius",
+    type=click.FloatRange(min=0.0, min_open=True),
+    default=50.0,
+    show_default=True,
+    metavar="M",
+    help="Central-loop transmitter radius in m (--solver tem).",
+)
+@click.option(
+    "--ramp-time",
+    type=click.FloatRange(min=0.0),
+    default=0.0,
+    show_default=True,
+    metavar="S",
+    help=(
+        "Duration in s of a linear current turn-off ending at t = 0 "
+        "(--solver tem); 0 is an ideal step-off."
+    ),
+)
 @format_option
 @verbose_option
 @no_color_option
@@ -133,6 +176,10 @@ def run(
     solver: str,
     freq_range: tuple[float, float],
     n_freqs: int,
+    time_range: tuple[float, float],
+    n_times: int,
+    loop_radius: float,
+    ramp_time: float,
     output_format: str,
     verbose: int,
     no_color: bool,
@@ -151,6 +198,10 @@ def run(
     \b
     Output columns (TEM):
       time_s   dBz_dt_T_per_s
+
+    The TEM solver samples ``--times`` (not ``--freqs``) and models a
+    central loop of ``--loop-radius`` with an ideal step-off or, with
+    ``--ramp-time``, a linear turn-off ramp.
 
     \b
     Examples:
@@ -205,7 +256,10 @@ def run(
                 )
             try:
                 rho = [float(x) for x in resistivities.split(",")]
-                thk = [float(x) for x in thicknesses.split(",")]
+                # An empty value is a half-space (no finite layers).
+                thk = [
+                    float(x) for x in thicknesses.split(",") if x.strip()
+                ]
             except ValueError as exc:
                 raise click.UsageError(f"Could not parse layer values: {exc}")
 
@@ -234,7 +288,20 @@ def run(
         if solver_key == "mt":
             resp = MT1DForward(freqs).run(model)
         elif solver_key == "tem":
-            resp = TEM1DForward(freqs).run(model)
+            if time_range[0] <= 0.0:
+                raise click.BadParameter(
+                    "times must be positive.", param_hint="--times"
+                )
+            times = np.logspace(
+                np.log10(time_range[0]),
+                np.log10(time_range[1]),
+                n_times,
+            )
+            resp = TEM1DForward(
+                times,
+                loop_radius=loop_radius,
+                ramp_time=ramp_time,
+            ).run(model)
         else:
             resp = CSAMT1DForward(freqs).run(model)
 
@@ -246,10 +313,19 @@ def run(
 
     if verbose >= 1:
         n = len(model.resistivity)
+        if solver_key == "tem":
+            span = (
+                f"times={time_range[0]:.3g}–{time_range[1]:.3g} s  "
+                f"n_times={n_times}  loop={loop_radius:g} m  "
+                f"ramp={ramp_time:g} s"
+            )
+        else:
+            span = (
+                f"freqs={freq_range[0]:.3g}–{freq_range[1]:.3g} Hz  "
+                f"n_freqs={n_freqs}"
+            )
         click.echo(
-            f"Model: {n} layers  solver={solver.upper()}  "
-            f"freqs={freq_range[0]:.3g}–{freq_range[1]:.3g} Hz  "
-            f"n_freqs={n_freqs}",
+            f"Model: {n} layers  solver={solver.upper()}  {span}",
             err=True,
         )
 
@@ -287,7 +363,15 @@ def _emit(resp: Any, freqs: Any, solver: str, output_format: str) -> None:
         )
 
     if output_format == "json":
-        click.echo(df.to_json(orient="records", indent=2, default_handler=str))
+        import json  # noqa: PLC0415
+
+        # json.dumps keeps full float precision; DataFrame.to_json
+        # rounds to 10 decimal places, which printed TEM values
+        # (1e-9 to 1e-13 T/s) as -0.0.
+        click.echo(
+            json.dumps(df.to_dict(orient="records"), indent=2,
+                       default=str)
+        )
     elif output_format == "csv":
         click.echo(df.to_csv(index=False))
     else:

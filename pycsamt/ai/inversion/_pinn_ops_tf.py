@@ -44,6 +44,40 @@ _LOG10E = math.log10(math.e)  # 1 / ln(10)
 # ── single-station Wait recursion ──────────────────
 
 
+
+# Above this real part, tanh equals one to double precision.
+_TANH_CLAMP = 20.0
+
+
+def _stable_tanh_tf(x):
+    r"""Complex :math:`\tanh` that stays finite for thick layers.
+
+    The real part is clamped at ``_TANH_CLAMP``, where
+    :math:`\tanh` already equals one to double precision.
+    """
+    import tensorflow as tf
+
+    return tf.math.tanh(
+        tf.complex(
+            tf.minimum(tf.math.real(x), _TANH_CLAMP),
+            tf.math.imag(x),
+        )
+    )
+
+
+def _weights_tf(w, like):
+    """Return data weights as a float64 tensor shaped like *like*.
+
+    ``None`` gives unit weights, which reproduces the
+    unweighted loss.
+    """
+    import tensorflow as tf
+
+    if w is None:
+        return tf.ones_like(like)
+    return tf.constant(np.asarray(w, dtype=np.float64))
+
+
 def _mt1d_tf(freqs_t, log_rho, log_thick):
     r"""
     Wait (1954) 1-D MT recursion in TensorFlow.
@@ -78,14 +112,12 @@ def _mt1d_tf(freqs_t, log_rho, log_thick):
     Z = j_mu_w / k_n  # (F,)
 
     L = log_rho.shape[0]
-    j_unit = tf.constant(1j, dtype=tf.complex128)
-
     for idx in range(L - 2, -1, -1):
         k_j = tf.sqrt(j_mu_w / rho_c[idx])
         Z0_j = j_mu_w / k_j
         h = tf.cast(thick[idx], tf.complex128)
         kh = k_j * h
-        tanh_v = tf.math.tanh(j_unit * kh)
+        tanh_v = _stable_tanh_tf(kh)
         denom = Z0_j + Z * tanh_v
         Z = Z0_j * (Z + Z0_j * tanh_v) / denom
 
@@ -137,14 +169,12 @@ def _mt1d_tf_batch(freqs_t, log_rho, log_thick):
     k_n = tf.sqrt(j_mu_w / rho_c[:, -1:])  # (S, F)
     Z = j_mu_w / k_n  # (S, F)
 
-    j_unit = tf.constant(1j, dtype=tf.complex128)
-
     for idx in range(L - 2, -1, -1):
         k_j = tf.sqrt(j_mu_w / rho_c[:, idx : idx + 1])
         Z0_j = j_mu_w / k_j
         h = tf.cast(thick[:, idx : idx + 1], tf.complex128)
         kh = k_j * h
-        tanh_v = tf.math.tanh(j_unit * kh)
+        tanh_v = _stable_tanh_tf(kh)
         denom = Z0_j + Z * tanh_v
         Z = Z0_j * (Z + Z0_j * tanh_v) / denom
 
@@ -183,6 +213,8 @@ def _fit_station_tf(
     log_every: int,
     init_log_rho: np.ndarray | None = None,
     init_log_thick: np.ndarray | None = None,
+    w_rho: np.ndarray | None = None,
+    w_ph: np.ndarray | None = None,
 ) -> dict:
     """
     TensorFlow 1-D station optimisation.
@@ -206,6 +238,8 @@ def _fit_station_tf(
     )
     ph_obs_t = tf.constant(ph_obs, dtype=tf.float64)
     valid = tf.math.is_finite(lr_obs_t) & tf.math.is_finite(ph_obs_t)
+    w_rho_t = _weights_tf(w_rho, lr_obs_t)
+    w_ph_t = _weights_tf(w_ph, ph_obs_t)
 
     if init_log_rho is None:
         init_lr = float(np.nanmean(np.log10(np.maximum(rho_obs, 1e-3))))
@@ -249,8 +283,8 @@ def _fit_station_tf(
             )
             data_loss = (
                 tf.reduce_sum(
-                    (lr_pred - lr_safe) ** 2
-                    + ((ph_pred - ph_safe) / 90.0) ** 2
+                    w_rho_t * (lr_pred - lr_safe) ** 2
+                    + w_ph_t * ((ph_pred - ph_safe) / 90.0) ** 2
                 )
                 / n_v
             )
@@ -292,6 +326,8 @@ def _fit_2d_joint_tf(
     init_log_rho=None,
     init_log_thick=None,
     verbose=None,
+    w_rho=None,
+    w_ph=None,
 ):
     r"""
     TensorFlow 2-D joint optimisation via Adam.
@@ -312,6 +348,8 @@ def _fit_2d_joint_tf(
     lr_obs_t = tf.constant(log_rho_obs, dtype=tf.float64)
     ph_obs_t = tf.constant(ph_obs, dtype=tf.float64)
     valid = tf.math.is_finite(lr_obs_t) & tf.math.is_finite(ph_obs_t)
+    w_rho_t = _weights_tf(w_rho, lr_obs_t)
+    w_ph_t = _weights_tf(w_ph, ph_obs_t)
 
     if init_log_rho is None:
         mean_lr = float(np.nanmean(log_rho_obs))
@@ -362,8 +400,8 @@ def _fit_2d_joint_tf(
                 )
                 data_loss = (
                     tf.reduce_sum(
-                        (lr_pred - lr_safe) ** 2
-                        + ((ph_pred - ph_safe) / 90.0) ** 2
+                        w_rho_t * (lr_pred - lr_safe) ** 2
+                        + w_ph_t * ((ph_pred - ph_safe) / 90.0) ** 2
                     )
                     / n_v
                 )
@@ -415,6 +453,8 @@ def _fit_3d_joint_tf(
     init_log_rho=None,
     init_log_thick=None,
     verbose=None,
+    w_rho=None,
+    w_ph=None,
 ):
     r"""
     TensorFlow 3-D joint optimisation via Adam.
@@ -435,6 +475,8 @@ def _fit_3d_joint_tf(
     lr_obs_t = tf.constant(log_rho_obs, dtype=tf.float64)
     ph_obs_t = tf.constant(ph_obs, dtype=tf.float64)
     valid = tf.math.is_finite(lr_obs_t) & tf.math.is_finite(ph_obs_t)
+    w_rho_t = _weights_tf(w_rho, lr_obs_t)
+    w_ph_t = _weights_tf(w_ph, ph_obs_t)
     A_t = tf.constant(adjacency, dtype=tf.float64)
     d_vec = tf.reduce_sum(A_t, axis=1)  # (S,)
 
@@ -487,8 +529,8 @@ def _fit_3d_joint_tf(
                 )
                 data_loss = (
                     tf.reduce_sum(
-                        (lr_pred - lr_safe) ** 2
-                        + ((ph_pred - ph_safe) / 90.0) ** 2
+                        w_rho_t * (lr_pred - lr_safe) ** 2
+                        + w_ph_t * ((ph_pred - ph_safe) / 90.0) ** 2
                     )
                     / n_v
                 )

@@ -31,11 +31,13 @@ from typing import Optional, Tuple
 # crash the import path" guarantee.
 
 # Public half of the pycsamt-desktop license-signing keypair (generated
-# 2026-09-23 for Phase 11). The matching private key is held by
-# earthai-tech outside this repository -- see the ``tools/issue_license.py``
-# docstring for how it is used to issue real keys.
+# 2026-12-01 for v2.7.0; replaces the 2026-09-23 pair, whose private key
+# was not kept). The matching private key is held by earthai-tech outside
+# this repository and set as PYCSAMT_LICENSE_PRIVATE_KEY on the licence
+# service -- see ``tools/issue_license.py`` for issuing keys by hand.
+# Keys signed with it are accepted from v2.7.0 on.
 PUBLIC_KEY_HEX = (
-    "d16b9956ca773741aea0929f1451f8ff5eb46dca82bc7d7cc19d4a8f9ee0cae1"
+    "dc59b728af7032beadba63223c51c1f6787bd36c23845d41069e46daa5965e6f"
 )
 
 
@@ -53,6 +55,9 @@ class LicenseData:
     issued_at: _dt.datetime
     expires_at: Optional[_dt.datetime]  # None == perpetual license
     features: Tuple[str, ...] = ()
+    #: Machine ID the key is bound to; None for keys valid on any
+    #: computer (keys issued before machine binding, perpetual keys).
+    machine: Optional[str] = None
 
     @property
     def is_expired(self) -> bool:
@@ -76,8 +81,13 @@ def build_signing_payload(
     issued_at: Optional[_dt.datetime] = None,
     expires_at: Optional[_dt.datetime] = None,
     features: Tuple[str, ...] = (),
+    machine: Optional[str] = None,
 ) -> bytes:
     """The exact bytes that get signed / verified for a license.
+
+    ``machine`` binds the key to one computer's Machine ID; the field is
+    left out entirely for unbound keys, so their payloads keep the shape
+    they always had.
 
     Shared between :func:`verify_and_parse` and the issuing tool so the two
     can never silently drift into incompatible payload shapes.
@@ -90,6 +100,8 @@ def build_signing_payload(
         "expires": expires_at.isoformat() if expires_at else None,
         "features": list(features),
     }
+    if machine:
+        payload["machine"] = str(machine).strip().upper()
     return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode(
         "utf-8"
     )
@@ -150,6 +162,8 @@ def verify_and_parse(license_key: str) -> LicenseData:
             _dt.datetime.fromisoformat(expires_raw) if expires_raw else None
         )
         features = tuple(payload.get("features") or ())
+        machine_raw = payload.get("machine")
+        machine = str(machine_raw).strip().upper() if machine_raw else None
     except (KeyError, ValueError, TypeError) as exc:
         raise LicenseError("Malformed license payload.") from exc
 
@@ -159,4 +173,5 @@ def verify_and_parse(license_key: str) -> LicenseData:
         issued_at=issued_at,
         expires_at=expires_at,
         features=features,
+        machine=machine,
     )

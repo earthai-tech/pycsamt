@@ -6,6 +6,16 @@ results, plus the human-readable PCBH borehole exchange contract. The package
 provides shared schemas, serialization, conversion adapters, model/borehole
 association, rendering contracts, and provenance helpers.
 
+The format core (schema, ``.pcsf``/``.pcsm`` I/O, provenance, inversion
+records, comparison and regridding) is the standalone ``pcsf`` package,
+documented at https://pcsf.readthedocs.io/.
+:mod:`pycsamt.format.schema`, :mod:`pycsamt.format.io`,
+:mod:`pycsamt.format.text`, :mod:`pycsamt.format.provenance`,
+:mod:`pycsamt.format.inversion_record`, :mod:`pycsamt.format.compare` and
+:mod:`pycsamt.format.regrid` re-export it, so ``pycsamt.format.PCSFModel
+is pcsf.PCSFModel``. The adapters, companion formats and conversion
+dispatch documented below are specific to pyCSAMT.
+
 For format concepts, complete workflows, and browsable file examples, see
 :doc:`../user_guide/models/pcsf_format`. For spatial multi-hole projects, see
 :doc:`../user_guide/geology/pcbh_format`.

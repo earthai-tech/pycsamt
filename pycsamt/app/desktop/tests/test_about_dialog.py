@@ -166,8 +166,13 @@ def test_copyright_belongs_to_the_organisation(dlg):
 
 
 def test_overview_lists_whats_new(dlg):
+    from pycsamt.app.desktop import branding
+
     text = " ".join(lab.text() for lab in dlg.findChildren(QLabel))
-    assert "New in 2.6" in text and "QC Studio" in text
+    series = ".".join(branding.get_version().split(".")[:2])
+    # The heading follows the running version, so it can never lag a
+    # release the way the hard-coded "New in 2.6" did.
+    assert f"New in {series}" in text and "Academic licences" in text
 
 
 def test_copy_system_info(dlg):

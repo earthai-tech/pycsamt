@@ -9,7 +9,7 @@ Layout
   EM-wave decoration.
 * Tabs:
 
-  - **Overview** -- what pyCSAMT does and what is new in 2.6;
+  - **Overview** -- what pyCSAMT does and what is new in this release;
   - **Resources** -- documentation, desktop guide, tutorials, release
     notes, GitHub, issue tracker, and how to cite;
   - **System** -- version, Python, Qt, platform, license status and a
@@ -69,21 +69,28 @@ _C_LINK = "#1a5cb8"
 
 _WIDTH = 600
 
-#: what 2.6 brought to the desktop application (Overview tab)
-_NEW_IN_26 = (
-    ("Inversion Studio", "Occam-2D, ModEM 2-D/3-D and MARE2DEM runs with "
-                         "live progress and a Solver Builder."),
-    ("Interpretation Studio", "Lithology, boreholes, hydrogeology and "
-                              "time-lapse views from one place."),
-    ("QC Studio", "Per-line diagnostics and a pass / warn / fail station "
-                  "summary."),
-    ("Airborne & TDEM studios", "ZTEM, AFMAG, MobileMT; TEM soundings "
-                                "converted to EDI."),
-    ("PCSF 3-D viewer", "Fence, block and depth-slice scenes, handed to "
-                        "Map View with their settings."),
-    ("Edit menu", "Undo history, station and frequency editors, survey "
-                  "operations."),
+#: what this release brought to the desktop application (Overview tab).
+#: Update with every minor release; the heading reads the running version.
+_NEW_IN_RELEASE = (
+    ("Academic licences", "Free one-year licence for students and "
+                          "researchers, sent to an institutional email."),
+    ("Updates", "The app tells you when a new version is out and "
+                "installs it when you choose."),
+    ("MTpy v2", "Stations and surveys move between MTpy and pyCSAMT "
+                "without intermediate files."),
+    ("Physics-informed inversion", "Data weighted by their errors; "
+                                   "corrected layered-earth physics."),
+    ("Forward modelling", "TEM turn-off ramp; 3-D solver with an air "
+                          "layer for galvanic effects."),
+    ("Field QC", "Polarity, duplicate-station, spike and static-shift "
+                 "checks for noisy surveys."),
 )
+
+
+def _release_series() -> str:
+    """Major.minor of the running version, e.g. ``"2.7"``."""
+    parts = branding.get_version().split(".")
+    return ".".join(parts[:2]) if len(parts) >= 2 else branding.get_version()
 
 
 # ── Hero banner ───────────────────────────────────────────────────────────────
@@ -458,10 +465,10 @@ class AboutDialog(QDialog):
         rows = "".join(
             f"<tr><td style='padding:3px 10px 3px 0; white-space:nowrap;'>"
             f"<b>{name}</b></td><td style='padding:3px 0; color:{self._c_muted};'>"
-            f"{text}</td></tr>" for name, text in _NEW_IN_26)
+            f"{text}</td></tr>" for name, text in _NEW_IN_RELEASE)
         lay.addWidget(_rich(
             f"<div style='margin-top:4px;'><b style='color:{self._c_head};'>"
-            "New in 2.6</b></div>"
+            f"New in {_release_series()}</b></div>"
             f"<table cellspacing='0' style='font-size:12px;'>{rows}</table>"))
         lay.addWidget(_rich(
             f"<span style='color:{self._c_faint}; font-size:11px;'>Press "

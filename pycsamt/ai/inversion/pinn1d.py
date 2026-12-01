@@ -110,6 +110,17 @@ class PINNInverter1D(BasePINNInverter):
         Passed to ``ensure_sites``.
     verbose : int, default 0
         Verbosity level for site loading.
+    weighting : {'errors', 'uniform'}, default 'errors'
+        ``'errors'`` weights each apparent-resistivity and
+        phase residual by its inverse variance, propagated
+        from the impedance errors and floored by
+        *error_floor* and *phase_error_floor* (see
+        :func:`~pycsamt.ai.inversion._pinn_ops.data_weights`);
+        ``'uniform'`` gives every datum the same weight.
+    error_floor : float, default 0.05
+        Relative error floor on the apparent resistivity.
+    phase_error_floor : float, default 3.0
+        Error floor on the phase in degrees.
     """
 
     def __init__(
@@ -126,6 +137,9 @@ class PINNInverter1D(BasePINNInverter):
         recursive: bool = True,
         on_dup: str = "replace",
         verbose: int = 0,
+        weighting: str = "errors",
+        error_floor: float = 0.05,
+        phase_error_floor: float = 3.0,
     ) -> None:
         if solver not in ("mt1d", "csamt1d"):
             raise ValueError(
@@ -143,6 +157,9 @@ class PINNInverter1D(BasePINNInverter):
         self.recursive = recursive
         self.on_dup = on_dup
         self.verbose = verbose
+        self.weighting = weighting
+        self.error_floor = float(error_floor)
+        self.phase_error_floor = float(phase_error_floor)
 
         self._obs: list[SiteObs1D] = sites_to_obs_1d(
             sites,
@@ -203,6 +220,9 @@ class PINNInverter1D(BasePINNInverter):
                     epochs=epochs,
                     device=dev,
                     log_every=_every,
+                    weighting=self.weighting,
+                    error_floor=self.error_floor,
+                    phase_error_floor=self.phase_error_floor,
                 )
                 self._results.append(res)
                 bar.update(1)

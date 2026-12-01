@@ -17,6 +17,7 @@ import math
 import numpy as np
 
 __all__ = [
+    "_weights_torch",
     "_mt1d_torch",
     "_mt1d_torch_batch",
     "_fit_station_torch",
@@ -26,6 +27,42 @@ __all__ = [
 
 _MU0 = 4e-7 * math.pi
 _PI = math.pi
+
+
+def _weights_torch(w, like):
+    """Return data weights as a tensor shaped like *like*.
+
+    ``None`` gives unit weights, which reproduces the
+    unweighted loss.
+    """
+    import torch
+
+    if w is None:
+        return torch.ones_like(like)
+    return torch.as_tensor(
+        np.asarray(w, dtype=np.float64),
+        dtype=torch.float64,
+        device=like.device,
+    )
+
+
+# Above this real part, tanh equals one to double precision.
+_TANH_CLAMP = 20.0
+
+
+def _stable_tanh_torch(x):
+    r"""Complex :math:`\tanh` that stays finite for thick layers.
+
+    The real part of :math:`\gamma_l d_l` is clamped at
+    ``_TANH_CLAMP``, where :math:`\tanh` already equals one to
+    double precision; this avoids overflow of
+    :math:`e^{2x}` and keeps gradients finite.
+    """
+    import torch
+
+    return torch.tanh(
+        torch.complex(x.real.clamp(max=_TANH_CLAMP), x.imag)
+    )
 
 
 # ── single-station Wait recursion ──────────────────
@@ -66,17 +103,12 @@ def _mt1d_torch(freqs_t, log_rho, log_thick):
     Z = j_mu_w / k_n
 
     L = rho.shape[0]
-    j_unit = torch.tensor(
-        0 + 1j,
-        dtype=torch.cdouble,
-        device=freqs_t.device,
-    )
     for idx in range(L - 2, -1, -1):
         k_j = torch.sqrt(j_mu_w / rho_c[idx])
         Z0_j = j_mu_w / k_j
         h = thick[idx].to(torch.cdouble)
         kh = k_j * h
-        tanh_v = torch.tanh(j_unit * kh)
+        tanh_v = _stable_tanh_torch(kh)
         denom = Z0_j + Z * tanh_v
         Z = Z0_j * (Z + Z0_j * tanh_v) / denom
 
@@ -123,17 +155,12 @@ def _mt1d_torch_batch(freqs_t, log_rho, log_thick):
     k_n = torch.sqrt(j_mu_w / rho_c[:, -1:])
     Z = j_mu_w / k_n  # (S, F)
 
-    j_unit = torch.tensor(
-        0 + 1j,
-        dtype=torch.cdouble,
-        device=freqs_t.device,
-    )
     for idx in range(L - 2, -1, -1):
         k_j = torch.sqrt(j_mu_w / rho_c[:, idx : idx + 1])
         Z0_j = j_mu_w / k_j
         h = thick[:, idx].to(torch.cdouble).unsqueeze(1)
         kh = k_j * h
-        tanh_v = torch.tanh(j_unit * kh)
+        tanh_v = _stable_tanh_torch(kh)
         denom = Z0_j + Z * tanh_v
         Z = Z0_j * (Z + Z0_j * tanh_v) / denom
 
@@ -156,6 +183,8 @@ def _fit_station_torch(
     log_every: int,
     init_log_rho: np.ndarray | None = None,
     init_log_thick: np.ndarray | None = None,
+    w_rho: np.ndarray | None = None,
+    w_ph: np.ndarray | None = None,
 ) -> dict:
     """
     Optimise log-rho and log-thick for one station.
@@ -180,6 +209,10 @@ def _fit_station_torch(
         Print-loss interval (0 = silent).
     init_log_rho : ndarray (n_layers,) or None
     init_log_thick : ndarray (n_layers-1,) or None
+    w_rho, w_ph : ndarray (n_f,) or None
+        Weights of the log-resistivity and phase residuals
+        (see :func:`pycsamt.ai.inversion._pinn_ops.data_weights`);
+        ``None`` gives unit weights.
 
     Returns
     -------
@@ -240,6 +273,8 @@ def _fit_station_torch(
     history: list[float] = []
 
     valid = torch.isfinite(log_rho_obs_t) & torch.isfinite(ph_obs_t)
+    w_rho_t = _weights_torch(w_rho, log_rho_obs_t)
+    w_ph_t = _weights_torch(w_ph, ph_obs_t)
 
     for ep in range(1, epochs + 1):
         opt.zero_grad()
@@ -251,7 +286,8 @@ def _fit_station_torch(
         ph_safe = torch.where(valid, ph_obs_t, ph_pred.detach())
         n_v = valid.sum().clamp(min=1)
         data_loss = (
-            (lr_pred - lr_safe) ** 2 + ((ph_pred - ph_safe) / 90.0) ** 2
+            w_rho_t * (lr_pred - lr_safe) ** 2
+            + w_ph_t * ((ph_pred - ph_safe) / 90.0) ** 2
         ).sum() / n_v
         smooth = ((log_rho[1:] - log_rho[:-1]) ** 2).mean()
         loss = data_loss + lam * smooth
@@ -289,6 +325,8 @@ def _fit_2d_joint_torch(
     init_log_rho=None,
     init_log_thick=None,
     verbose=None,
+    w_rho=None,
+    w_ph=None,
 ):
     r"""
     Jointly optimise a pseudo-2D section via Adam.
@@ -313,6 +351,8 @@ def _fit_2d_joint_torch(
     log_every : int
     init_log_rho : ndarray (S, L) or None
     init_log_thick : ndarray (S, L-1) or None
+    w_rho, w_ph : ndarray (S, F) or None
+        Residual weights; ``None`` gives unit weights.
 
     Returns
     -------
@@ -344,6 +384,8 @@ def _fit_2d_joint_torch(
         device=device,
     )
     valid = torch.isfinite(lr_obs_t) & torch.isfinite(ph_obs_t)
+    w_rho_t = _weights_torch(w_rho, lr_obs_t)
+    w_ph_t = _weights_torch(w_ph, ph_obs_t)
 
     if init_log_rho is None:
         mean_lr = float(np.nanmean(log_rho_obs))
@@ -390,8 +432,8 @@ def _fit_2d_joint_torch(
 
             lr_safe = torch.where(valid, lr_obs_t, lr_pred.detach())
             ph_safe = torch.where(valid, ph_obs_t, ph_pred.detach())
-            res_rho = (lr_pred - lr_safe) ** 2
-            res_ph = ((ph_pred - ph_safe) / 90.0) ** 2
+            res_rho = w_rho_t * (lr_pred - lr_safe) ** 2
+            res_ph = w_ph_t * ((ph_pred - ph_safe) / 90.0) ** 2
             n_v = valid.sum().clamp(min=1)
             data_loss = (res_rho + res_ph).sum() / n_v
 
@@ -441,6 +483,8 @@ def _fit_3d_joint_torch(
     init_log_rho=None,
     init_log_thick=None,
     verbose=None,
+    w_rho=None,
+    w_ph=None,
 ):
     r"""
     Jointly optimise a quasi-3D section via Adam.
@@ -467,6 +511,8 @@ def _fit_3d_joint_torch(
     log_every : int
     init_log_rho : ndarray (S, L) or None
     init_log_thick : ndarray (S, L-1) or None
+    w_rho, w_ph : ndarray (S, F) or None
+        Residual weights; ``None`` gives unit weights.
 
     Returns
     -------
@@ -498,6 +544,8 @@ def _fit_3d_joint_torch(
         device=device,
     )
     valid = torch.isfinite(lr_obs_t) & torch.isfinite(ph_obs_t)
+    w_rho_t = _weights_torch(w_rho, lr_obs_t)
+    w_ph_t = _weights_torch(w_ph, ph_obs_t)
 
     A_t = torch.tensor(
         adjacency,
@@ -551,8 +599,8 @@ def _fit_3d_joint_torch(
 
             lr_safe = torch.where(valid, lr_obs_t, lr_pred.detach())
             ph_safe = torch.where(valid, ph_obs_t, ph_pred.detach())
-            res_rho = (lr_pred - lr_safe) ** 2
-            res_ph = ((ph_pred - ph_safe) / 90.0) ** 2
+            res_rho = w_rho_t * (lr_pred - lr_safe) ** 2
+            res_ph = w_ph_t * ((ph_pred - ph_safe) / 90.0) ** 2
             n_v = valid.sum().clamp(min=1)
             data_loss = (res_rho + res_ph).sum() / n_v
 

@@ -5,6 +5,7 @@ from .base import (
     SiteMixin,
     Sites,
     to_edis,
+    to_sites,
 )
 from .compute import (
     phase_slope,
@@ -38,6 +39,7 @@ from .metadata import (
     update_metadata,
     update_metadata_all,
 )
+from .profile import Profile
 from .recompute import (
     EDIRecomputer,
     EDIRecomputeRecord,
@@ -67,6 +69,9 @@ __all__ = [
     "Site",
     "Sites",
     "to_edis",
+    "to_sites",
+    # profile
+    "Profile",
     # edit
     "rotate",
     "select_freq",

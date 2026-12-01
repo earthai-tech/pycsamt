@@ -257,6 +257,7 @@ class MainWindow(QMainWindow):
         self._create_menu_bar()
         self._create_tool_bar()
         self._create_status_bar()
+        self._create_update_notifier()
         self._restore_layout()
         self._wire_signals()
         self._log("pycsamt ready — load survey data (EDI, EMTF-XML, AVG, "
@@ -926,6 +927,19 @@ class MainWindow(QMainWindow):
         act_load_profile.triggered.connect(self._load_settings_profile)
         settings_menu.addAction(act_load_profile)
 
+        settings_menu.addSeparator()
+        act_check_updates = QAction("Check for &Updates…", self)
+        act_check_updates.setStatusTip(
+            "Look for a newer pyCSAMT release now")
+        act_check_updates.triggered.connect(
+            lambda: self._updates.check_now(manual=True))
+        settings_menu.addAction(act_check_updates)
+        self._act_auto_updates = QAction(
+            "Check for Updates Automatically", self)
+        self._act_auto_updates.setCheckable(True)
+        self._act_auto_updates.toggled.connect(self._set_auto_updates)
+        settings_menu.addAction(self._act_auto_updates)
+
         self._all_icon_actions.append((act_api, "tools"))
 
         # ── Help ──────────────────────────────────────────────────────
@@ -1123,6 +1137,25 @@ class MainWindow(QMainWindow):
         self._act_theme.triggered.connect(self._toggle_theme)
         tb.addAction(self._act_theme)
         self._style_toolbar_overflow()
+
+    # ── Updates ───────────────────────────────────────────────────────
+
+    def _create_update_notifier(self) -> None:
+        """Status-bar update notice; checks once a day after start-up."""
+        from pycsamt.app.desktop.widgets.update_notifier import (
+            UpdateController,
+        )
+
+        self._updates = UpdateController(self)
+        act = getattr(self, "_act_auto_updates", None)
+        if act is not None:
+            act.blockSignals(True)
+            act.setChecked(self._updates.enabled)
+            act.blockSignals(False)
+        self._updates.schedule_startup_check()
+
+    def _set_auto_updates(self, enabled: bool) -> None:
+        self._updates._settings.setValue("updates/enabled", bool(enabled))
 
     # ── Status bar ────────────────────────────────────────────────────
 

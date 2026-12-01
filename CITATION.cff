@@ -11,7 +11,7 @@ authors:
     orcid: "https://orcid.org/0000-0001-7259-7254"
     email: etanoyau@gmail.com
 version: 2.7.0
-date-released: 2026-11-30
+date-released: 2026-12-01
 doi: "10.5281/zenodo.24711821"
 url: "https://pycsamt.org"
 repository-code: "https://github.com/earthai-tech/pycsamt"

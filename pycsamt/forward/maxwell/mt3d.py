@@ -43,22 +43,34 @@ polarizations are solved per frequency (boundary ``Ex`` driven and
 boundary ``Ey`` driven); receivers combine both to recover the full
 impedance tensor.
 
+Air layer
+---------
+Air cells (conductivity ``_SIGMA_AIR``) are added above the surface,
+growing upward to the depth of the earth mesh, and the plane-wave
+field is imposed at the top of the air. The tangential electric field
+at the surface is therefore part of the solution. Before v2.7.0 it was
+imposed as the uniform plane-wave value along the whole surface, which
+is exact over a 1-D earth -- both analytic benchmarks passed -- but
+suppresses the galvanic charges that 3-D structure accumulates: over a
+shallow 10 Ohm m prism in 100 Ohm m the apparent resistivity above the
+prism came out at 0.86 of the background, against 0.16 from compiled
+ModEM on the same grid, and ``Zxy`` and ``Zyx`` were nearly equal where
+ModEM gives a factor two between them. With the air layer both
+solvers give the same galvanic pattern (see
+``PAPERS/GMD-new/figures/verification/structure3d_check.py``). The
+impedance uses ``E`` on the surface node plane and ``H`` averaged over
+the cells just above and below it.
+
 Non-uniform mesh support
 -------------------------
 ``supports_nonuniform_mesh=True``. Earlier versions of this module
 supported uniform cell spacing only, and the *documented* consequence
 was that :func:`~pycsamt.forward.maxwell.benchmarks.layered_earth_benchmark`
 failed by 30-45% even after mesh refinement. Investigating that
-failure (see git history / the AI-inversion project memory for the
-session this was diagnosed in) found it was **not** a physics defect
-in the boundary-condition approximation itself: the per-column
-decay in :func:`_column_decay` is exact for a laterally uniform
-half-space regardless of domain size (that is why the half-space
-benchmark always passed), and for a genuinely layered earth its error
-stays negligible wherever the field has already decayed close to zero
-by the domain edge — the same "boundary far enough away" argument
-:mod:`pycsamt.forward.maxwell.mt2d` documents for its own boundary
-treatment. The real problem was that a *uniform*-only mesh cannot
+failure found it was **not** a defect of the boundary values
+(which were then a per-column exponential, since replaced by the
+exact layered profile): the real problem was that a *uniform*-only
+mesh cannot
 reach several skin depths of lateral/vertical extent **and** resolve
 a few-hundred-metre layer interface within the ``maximum_cells``
 budget at the same time, because 3-D cell count scales as the cube of
@@ -93,16 +105,14 @@ Deliberate scope reductions (all enforced, not just documented)
   a real one is a research problem in itself.
 * **Surface receivers only**, within the mesh's horizontal extent,
   checked in :meth:`MT3DAdapter.assess`.
-* **Boundary conditions are a per-column exponential approximation**
-  (:func:`_column_decay`, the same level of rigor as
-  :mod:`pycsamt.forward.em2d`'s own ``_ey_1d_profile``): each boundary
-  edge uses the exponential decay implied by its nearest cell column's
-  *single local layer*, not a full multi-layer recursion. As described
-  above, this is exact for a half-space and negligible-error elsewhere
-  once the domain is wide/deep enough, not a source of the previously
-  measured layered-earth bias. ``Ez`` is fixed at zero on every
-  boundary (plane-wave incidence has no driven vertical field far from
-  the domain interior).
+* **Boundary conditions** take, on the sides and bottom, the exact
+  layered-earth plane-wave field of each boundary edge's nearest cell
+  column (:func:`_column_profile`), continued linearly into the air,
+  and at the top of the air the mean of those columns' values. They
+  are exact for a laterally uniform earth and require the domain to
+  extend beyond the structure by several skin depths. ``Ez`` is fixed
+  at zero on every boundary (plane-wave incidence has no driven
+  vertical field far from the domain interior).
 * Isotropic conductivity, vacuum permeability, ``exp(+iwt)`` only, no
   inactive-cell/topography support — same restrictions as
   :class:`~pycsamt.forward.maxwell.mt2d.MT2DAdapter`.
@@ -116,10 +126,12 @@ vertically, comfortably beyond the deepest layer's skin depth at the
 lowest benchmark frequency — this adapter passes the default
 :class:`~pycsamt.forward.maxwell.benchmarks.BenchmarkThresholds` for
 **both** :func:`~pycsamt.forward.maxwell.benchmarks.half_space_benchmark`
-(~1.9% normalized RMS, ~1.3 degree phase error) **and**
+(1.3% normalized RMS, 1.0% amplitude error, 0.85 degree phase
+error) **and**
 :func:`~pycsamt.forward.maxwell.benchmarks.layered_earth_benchmark`
-(~3.5% normalized RMS, ~4.5% amplitude error, <1 degree phase error);
-see ``pycsamt/forward/tests/test_maxwell_mt3d.py``.
+(0.6% normalized RMS, 0.5% amplitude error, 0.24 degree phase
+error) with the air layer of v2.7.0, against 4.5% and 1.3 degrees
+before it; see ``pycsamt/forward/tests/test_maxwell_mt3d.py``.
 :data:`_VERIFIED_BENCHMARKS` now includes both.
 """
 
@@ -141,6 +153,15 @@ _MU0 = 4.0e-7 * np.pi
 _SURFACE_TOLERANCE_M = 1e-6
 _PERMEABILITY_RTOL = 1e-9
 _DEFAULT_MAX_CELLS = 6_000
+
+# Air above the surface: conductivity, first-cell growth and the
+# height reached, as a multiple of the earth mesh depth. The surface
+# tangential E is then solved for, not imposed, so galvanic charges
+# at lateral contrasts can change it (they could not when E was fixed
+# to the plane-wave value along the whole surface).
+_SIGMA_AIR = 1.0e-8
+_AIR_GROWTH = 2.0
+_AIR_HEIGHT_FACTOR = 1.0
 
 # Both benchmarks genuinely pass pycsamt/forward/tests/test_maxwell_mt3d.py's
 # real benchmark run, on the padded/non-uniform calibrated mesh there
@@ -403,20 +424,55 @@ def _sigma_on_edges(
     return sx, sy, sz
 
 
-def _column_decay(
-    sigma_profile: np.ndarray,
-    dz_profile: np.ndarray,
-    z_query: np.ndarray,
+def _air_widths(hz_top: float, height: float) -> np.ndarray:
+    """Air-cell thicknesses, ordered from the top of the air down.
+
+    Cells grow geometrically upward from the top earth cell
+    thickness until their total reaches *height*.
+    """
+    widths = [float(hz_top)]
+    while sum(widths) < height:
+        widths.append(widths[-1] * _AIR_GROWTH)
+    return np.asarray(widths[::-1])
+
+
+def _column_layers(
+    sigma_column: np.ndarray, hz: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Merge equal consecutive cells of one column into layers."""
+    rho = 1.0 / np.asarray(sigma_column, dtype=float)
+    keep = np.concatenate([[True], ~np.isclose(rho[1:], rho[:-1])])
+    tops = np.concatenate([[0.0], np.cumsum(hz)])[:-1][keep]
+    layer_rho = rho[keep]
+    thick = np.diff(tops)
+    return layer_rho, thick
+
+
+def _column_profile(
+    sigma_column: np.ndarray,
+    hz: np.ndarray,
+    z_nodes: np.ndarray,
     omega: float,
 ) -> np.ndarray:
-    wavenumber = np.sqrt(1j * omega * _MU0 * sigma_profile)
-    top = np.concatenate([[0.0], np.cumsum(dz_profile)])
-    layer = np.clip(
-        np.searchsorted(top, z_query, side="right") - 1,
-        0,
-        len(sigma_profile) - 1,
-    )
-    return np.exp(-wavenumber[layer] * z_query)
+    r"""Plane-wave tangential E of a 1-D column, ``E(0) = 1``.
+
+    Below the surface (``z >= 0``) this is the exact layered-earth
+    profile; in the air (``z < 0``) the quasi-static field is linear,
+    :math:`E(-h) = 1 + h\,\mathrm{i}\omega\mu_0 / Z_\mathrm{1D}`,
+    continuous in value and slope with the earth solution.
+    """
+    from ..em1d import _z_surface_mt
+    from ..em2d import _layered_field_profiles
+
+    rho, thick = _column_layers(sigma_column, hz)
+    out = np.empty(z_nodes.size, dtype=complex)
+    below = z_nodes >= 0.0
+    out[below] = _layered_field_profiles(
+        omega, rho, thick, z_nodes[below]
+    )[0]
+    z_1d = _z_surface_mt(omega, rho, thick)
+    out[~below] = 1.0 - z_nodes[~below] * 1j * omega * _MU0 / z_1d
+    return out
 
 
 def _nearest_column(
@@ -429,26 +485,40 @@ def _boundary_fields(
     driven: str,
     nx: int,
     ny: int,
-    nz: int,
-    hz: np.ndarray,
-    sigma_xyz: np.ndarray,
+    n_air: int,
+    hz_earth: np.ndarray,
+    z_nodes: np.ndarray,
+    sigma_earth: np.ndarray,
     omega: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Dirichlet boundary values for one polarization ("x" or "y")."""
-    s = _edge_shapes(nx, ny, nz)
-    dz_profile = hz[:-1] if nz > 1 else np.zeros(0)
-    z_ex = np.concatenate([[0.0], np.cumsum(hz)])
+    """Dirichlet values for one polarization ("x" or "y").
 
+    Side and bottom edges take the plane-wave profile of their
+    nearest earth column; the top of the air takes the mean of the
+    side columns' values there, a uniform incident field.
+    """
+    nz = z_nodes.size - 1
+    s = _edge_shapes(nx, ny, nz)
     bc_ex = np.zeros(s["ex"], dtype=complex)
     bc_ey = np.zeros(s["ey"], dtype=complex)
     bc_ez = np.zeros(s["ez"], dtype=complex)  # Ez is always 0 on boundary
 
     target = bc_ex if driven == "x" else bc_ey
     n_i, n_j = target.shape[0], target.shape[1]
+    cache: dict[bytes, np.ndarray] = {}
+    side_tops = []
     for i in range(n_i):
         for j in range(n_j):
-            column = _nearest_column(sigma_xyz, i, j, nx, ny)
-            target[i, j, :] = _column_decay(column, dz_profile, z_ex, omega)
+            column = _nearest_column(sigma_earth, i, j, nx, ny)
+            key = column.tobytes()
+            if key not in cache:
+                cache[key] = _column_profile(
+                    column, hz_earth, z_nodes, omega
+                )
+            target[i, j, :] = cache[key]
+            if i in (0, n_i - 1) or j in (0, n_j - 1):
+                side_tops.append(cache[key][0])
+    target[:, :, 0] = np.mean(side_tops)
     return bc_ex, bc_ey, bc_ez
 
 
@@ -658,10 +728,21 @@ class MT3DAdapter(BaseMaxwellAdapter):
 
     def _solve_backend(self, problem: MaxwellProblem) -> ForwardResult:
         mesh = problem.mesh
-        nz, ny, nx = mesh.shape
+        _, ny, nx = mesh.shape
         widths = mesh.cell_widths_m
-        hx, hy, hz = widths["x"], widths["y"], widths["z"]
-        sigma_xyz = np.transpose(problem.conductivity_s_m, (2, 1, 0))
+        hx, hy, hz_earth = widths["x"], widths["y"], widths["z"]
+        sigma_earth = np.transpose(problem.conductivity_s_m, (2, 1, 0))
+        # Air cells above the surface (see _SIGMA_AIR).
+        hz_air = _air_widths(
+            hz_earth[0], _AIR_HEIGHT_FACTOR * float(np.sum(hz_earth))
+        )
+        n_air = hz_air.size
+        hz = np.concatenate([hz_air, hz_earth])
+        nz = hz.size
+        z_nodes = np.concatenate([[0.0], np.cumsum(hz)]) - hz_air.sum()
+        sigma_xyz = np.concatenate(
+            [np.full((nx, ny, n_air), _SIGMA_AIR), sigma_earth], axis=2
+        )
         x_centers = mesh.cell_centres_m["x"]
         y_centers = mesh.cell_centres_m["y"]
         x_nodes = mesh.x_edges_m
@@ -687,37 +768,62 @@ class MT3DAdapter(BaseMaxwellAdapter):
             )
             hx_by_pol = []
             hy_by_pol = []
+            ex_by_pol = []
+            ey_by_pol = []
             for pi, driven in enumerate(("x", "y")):
                 bc_ex, bc_ey, bc_ez = _boundary_fields(
-                    driven, nx, ny, nz, hz, sigma_xyz, omega
+                    driven, nx, ny, n_air, hz_earth, z_nodes,
+                    sigma_earth, omega,
                 )
                 solution, res = _solve_polarization(
                     a, c1, boundary, bc_ex, bc_ey, bc_ez, omega
                 )
                 residual[fi, pi] = res
                 converged[fi, pi] = np.isfinite(res)
+                # Surface fields: E on the surface node plane; H, which
+                # lives at cell centres, averaged over the air cell
+                # above and the earth cell below (H is continuous).
+                ex_by_pol.append(
+                    solution[:n_ex].reshape((nx, ny + 1, nz + 1))[
+                        :, :, n_air
+                    ]
+                )
+                ey_by_pol.append(
+                    solution[n_ex : n_ex + n_ey].reshape(
+                        (nx + 1, ny, nz + 1)
+                    )[:, :, n_air]
+                )
                 h = solution[n_ex + n_ey + ((nx + 1) * (ny + 1) * nz) :]
-                hx_field = h[:n_hx].reshape((nx + 1, ny, nz))[:, :, 0]
-                hy_field = h[n_hx : n_hx + n_hy].reshape((nx, ny + 1, nz))[
-                    :, :, 0
-                ]
-                hx_by_pol.append(hx_field)
-                hy_by_pol.append(hy_field)
+                hx_cells = h[:n_hx].reshape((nx + 1, ny, nz))
+                hy_cells = h[n_hx : n_hx + n_hy].reshape(
+                    (nx, ny + 1, nz)
+                )
+                hx_by_pol.append(
+                    0.5 * (hx_cells[:, :, n_air - 1]
+                           + hx_cells[:, :, n_air])
+                )
+                hy_by_pol.append(
+                    0.5 * (hy_cells[:, :, n_air - 1]
+                           + hy_cells[:, :, n_air])
+                )
 
-            # E at the surface is exactly the prescribed incident field
-            # (1 for the driven polarization's own axis, 0 otherwise),
-            # since the top boundary is uniform across x, y by
-            # construction; no interpolation is needed for E.
-            e_mat = np.eye(2, dtype=complex)
             for si in range(n_station):
                 x_q, y_q = (
                     problem.receivers.coordinates_m[si, 0],
                     problem.receivers.coordinates_m[si, 1],
                 )
+                e_mat = np.empty((2, 2), dtype=complex)
                 h_mat = np.empty((2, 2), dtype=complex)
                 for pi in range(2):
-                    # Hx lives at (x-node, y-center); Hy at (x-center,
-                    # y-node) -- the two Yee dual-grid H locations.
+                    # Yee locations: Ex at (x-centre, y-node), Ey at
+                    # (x-node, y-centre); Hx at (x-node, y-centre), Hy
+                    # at (x-centre, y-node).
+                    e_mat[0, pi] = _bilinear(
+                        ex_by_pol[pi], x_centers, y_nodes, x_q, y_q
+                    )
+                    e_mat[1, pi] = _bilinear(
+                        ey_by_pol[pi], x_nodes, y_centers, x_q, y_q
+                    )
                     h_mat[0, pi] = _bilinear(
                         hx_by_pol[pi], x_nodes, y_centers, x_q, y_q
                     )

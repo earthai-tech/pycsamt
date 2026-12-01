@@ -414,3 +414,53 @@ def test_layered_earth_benchmark_passes_within_default_thresholds():
     outcome = benchmark.run(MT3DAdapter())
     assert outcome.passed, outcome.failures
     assert outcome.metrics.normalized_rms < 0.05
+
+
+# ---------------------------------------------------------------- #
+# 3-D structure: galvanic response of a shallow conductive prism
+# ---------------------------------------------------------------- #
+
+
+def test_conductive_prism_produces_galvanic_response():
+    """Regression for the v2.7.0 air-layer fix.
+
+    The surface tangential E used to be fixed to the plane-wave value
+    along the whole surface. That is exact over a 1-D earth (so both
+    analytic benchmarks passed) but suppresses the galvanic charges of
+    3-D structure: over a 10 Ohm m prism in 100 Ohm m the response was
+    a weak, nearly identical Zxy and Zyx. Compiled ModEM gives, on the
+    paper's verification grid, rho_a / rho_bg = 0.16 above the prism
+    and 1.25 (Zxy) against 0.58 (Zyx) at x = -400 m on the x axis.
+    """
+    wx = np.concatenate([
+        200.0 * 1.9 ** np.arange(5, 0, -1),
+        np.full(6, 200.0),
+        200.0 * 1.9 ** np.arange(1, 6),
+    ])
+    wz = np.concatenate(
+        [np.full(8, 100.0), 100.0 * 1.9 ** np.arange(1, 7)]
+    )
+    xe = np.concatenate([[0.0], np.cumsum(wx)])
+    ze = np.concatenate([[0.0], np.cumsum(wz)])
+    c = xe[len(wx) // 2]
+    xc = 0.5 * (xe[1:] + xe[:-1]) - c
+    zc = 0.5 * (ze[1:] + ze[:-1])
+    zz, yy, xx = np.meshgrid(zc, xc, xc, indexing="ij")
+    prism = (
+        (np.abs(xx) < 200) & (np.abs(yy) < 200)
+        & (zz > 100) & (zz < 500)
+    )
+    sigma = np.where(prism, 0.1, 0.01)
+    receivers = ReceiverSet(
+        [[c, c, 0.0], [c - 400.0, c, 0.0]], ["centre", "x_end"]
+    )
+    problem = MaxwellProblem(
+        MaxwellMesh(xe, ze, xe), sigma, [1.0], receivers,
+        ("zxy", "zyx"),
+    )
+    z = MT3DAdapter().solve(problem).impedance_v_a
+    omega = 2.0 * np.pi
+    rho = np.abs(z[:, 0, :]) ** 2 / (omega * _MU0) / 100.0
+    assert rho[0, 0] < 0.35  # strongly reduced over the conductor
+    assert rho[1, 0] > 1.1  # Zxy enhanced at the end of the prism
+    assert rho[1, 1] < 0.8  # Zyx reduced there

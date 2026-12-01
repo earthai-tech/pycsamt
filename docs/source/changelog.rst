@@ -33,7 +33,7 @@ Latest release
 
 .. _changelog-latest:
 
-**2.7.0** — *2026-11-30* — an interoperability and correctness
+**2.7.0** — *2026-12-01* — an interoperability and correctness
 release. pyCSAMT reads and writes MTpy v2 station objects in memory
 (:func:`~pycsamt.transformers.from_mtpy`,
 :func:`~pycsamt.transformers.to_mtpy`), and every

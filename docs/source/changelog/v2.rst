@@ -15,7 +15,7 @@ each release.
 2.7.0 |Feature| |Enhancement| |Fix| |Breaking| |Docs| |Build| |Tests|
 ---------------------------------------------------------------------
 
-*Released 2026-11-30.*
+*Released 2026-12-01.*
 
 An interoperability and housekeeping release. pyCSAMT reads and writes
 MTpy v2 station objects without intermediate files, the most used

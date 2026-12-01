@@ -25,7 +25,6 @@
   <br/>
   <a href="https://doi.org/10.5281/zenodo.24711821"><img alt="Version" src="https://img.shields.io/badge/version-2.7.0-blue"/></a>
   <a href="https://doi.org/10.5281/zenodo.24711821"><img alt="DOI v2.7.0" src="https://img.shields.io/badge/DOI%20v2.7.0-10.5281%2Fzenodo.24711821-blue"/></a>
-  <a href="https://doi.org/10.5281/zenodo.5542660"><img alt="DOI all versions" src="https://img.shields.io/badge/DOI%20all%20versions-10.5281%2Fzenodo.5542660-lightblue"/></a>
   <a href="https://github.com/earthai-tech/pycsamt/blob/v2/CODE_OF_CONDUCT.md"><img alt="Contributor Covenant" src="https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg"/></a>
 </div>
 

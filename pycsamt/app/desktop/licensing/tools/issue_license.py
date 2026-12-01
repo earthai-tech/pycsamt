@@ -21,8 +21,20 @@ Usage
         pycsamt.app.desktop.licensing.tools.issue_license \\
         --customer "Acme Geophysics" --seats 1
 
+    # Offline computer: bind to the request code from the user's email
+    PYCSAMT_LICENSE_PRIVATE_KEY=<hex> python -m \\
+        pycsamt.app.desktop.licensing.tools.issue_license \\
+        --customer "A. User" --days 365 --machine 3F2A-9C1B-77D0-E4A8
+
 Prints the compact license-key string to stdout -- paste it into
 Settings ▸ License in the app, or the trial-expiry dialog's key field.
+
+Without ``--machine`` the key is an *activation key*: the first time it
+is activated, the app exchanges it online for the same licence bound to
+that computer, and the licence service lets it move to at most one other
+computer a year. With ``--machine`` (the request code a user sends from
+a computer that is never online) the key is bound already and activates
+offline on that computer only.
 """
 
 from __future__ import annotations
@@ -62,6 +74,7 @@ def issue(
     days: int | None = None,
     features: tuple[str, ...] = (),
     private_key: Ed25519PrivateKey | None = None,
+    machine: str | None = None,
 ) -> str:
     """Build and sign one license key. Returns the compact key string."""
     private_key = private_key or _load_private_key()
@@ -71,7 +84,11 @@ def issue(
             days=days
         )
     payload_bytes = build_signing_payload(
-        customer=customer, seats=seats, expires_at=expires_at, features=features
+        customer=customer,
+        seats=seats,
+        expires_at=expires_at,
+        features=features,
+        machine=machine,
     )
     signature = private_key.sign(payload_bytes)
     return encode_license_key(payload_bytes, signature)
@@ -94,6 +111,15 @@ def _build_parser() -> argparse.ArgumentParser:
         default=[],
         help="Repeatable feature flag to embed in the license.",
     )
+    parser.add_argument(
+        "--machine",
+        default=None,
+        help=(
+            "Request code (XXXX-XXXX-XXXX-XXXX) from an offline "
+            "computer's licence email; binds the key to that computer. "
+            "Omit for an activation key, bound online at first use."
+        ),
+    )
     return parser
 
 
@@ -104,6 +130,7 @@ def main(argv: list[str] | None = None) -> int:
         seats=args.seats,
         days=args.days,
         features=tuple(args.features),
+        machine=args.machine,
     )
     print(key)
     return 0

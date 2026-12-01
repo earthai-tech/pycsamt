@@ -94,7 +94,15 @@ Added
   (``netlify/functions/academic-license.mjs``) checks the domain against
   the world-universities list and academic suffixes, signs the key and
   emails it. Others request a key from the author from the same panel
-  (reply within 48 hours). Keys are still verified offline.
+  (reply within 48 hours). The panel is a guided choice (institutional
+  email, no institutional email, key in hand). Keys carry the requesting
+  computer's internal Machine ID (``licensing.fingerprint.machine_id``,
+  never displayed) and are refused elsewhere; the service issues keys for at most two computers
+  per address and year. Keys issued by hand are activation keys: the
+  app exchanges one online, once, for the same licence bound to that
+  computer (``academic.activate_online``; at most two computers a
+  year), and ``issue_license.py --machine`` binds a key to the request
+  code of a computer that is never online. Keys are still verified offline.
 * |Feature| pyCSAMT Desktop announces new releases (checked at most once a
   day, in the background) with a status-bar button; the installer downloads
   in the background, is verified against the release's ``SHA256SUMS.txt``,

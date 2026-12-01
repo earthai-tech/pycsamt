@@ -126,6 +126,7 @@ class LicensePage(QWidget):
         self._activate_msg.setWordWrap(True)
         root.addWidget(self._activate_msg)
 
+
         root.addStretch()
 
     # ── Behaviour ─────────────────────────────────────────────────────
@@ -168,13 +169,29 @@ class LicensePage(QWidget):
         if not key:
             self._activate_msg.setText("Enter a license key first.")
             return
-        result = self._manager.activate(key)
+        # A key from the author is activated online once, which can take
+        # a few seconds; show that something is happening.
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+
+        self._activate_msg.setText("Activating…")
+        self._btn_activate.setEnabled(False)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        QApplication.processEvents()
+        try:
+            result = self._manager.activate(key)
+        finally:
+            QApplication.restoreOverrideCursor()
+            self._btn_activate.setEnabled(True)
         if result == LicenseStatus.LICENSED:
             self._activate_msg.setText("License activated — thank you!")
             self._key_edit.clear()
             self.activated.emit()
         else:
-            self._activate_msg.setText(
+            reason = getattr(self._manager, "last_error", "") or (
                 "That key could not be activated. Check it and try again."
+            )
+            self._activate_msg.setText(
+                f"<span style='color:#dc2626'>{reason}</span>"
             )
         self.refresh()

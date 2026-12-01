@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Union
+from typing import Literal
 
 MapTheme = Literal["light", "dark", "publication"]
 MapBackend = Literal["plotly", "matplotlib"]
@@ -14,11 +14,9 @@ VolumeMode = Literal["fence", "block", "depth", "surface"]
 
 # One interpretation-legend band: ``(rho_min, rho_max, hex_color)`` or, with
 # a 4th element, ``(rho_min, rho_max, hex_color, name)`` -- Ω·m linear.
-# (``Union`` rather than ``X | Y``: this is evaluated at import time and the
-# ``|`` operator on ``tuple[...]`` generics only works on Python >= 3.10.)
-GeologyBand = Union[
-    tuple[float, float, str], tuple[float, float, str, str]
-]
+GeologyBand = (
+    tuple[float, float, str] | tuple[float, float, str, str]
+)
 GeologyBands = tuple[GeologyBand, ...]
 
 

@@ -32,6 +32,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 # either library. Must be set before either one is imported.
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 
+# Never contact GitHub for an update check from a test window.
+os.environ.setdefault("PYCSAMT_NO_UPDATE_CHECK", "1")
+
 _exit_status = 0
 _qt_active = False
 _IS_WINDOWS = sys.platform == "win32"

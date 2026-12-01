@@ -182,7 +182,11 @@ Solvers
      - ``TEM1DForward``
      - ``time_s``, ``dBz_dt_T_per_s``
 
-Example TEM run:
+The TEM solver samples ``--times`` (seconds after the turn-off), not
+``--freqs``, for a central loop of ``--loop-radius``. ``--ramp-time``
+models a linear current turn-off of that duration ending at
+:math:`t = 0`; the default ``0`` is an ideal step-off. Example TEM run
+with a 50 m loop and a 20 microsecond ramp:
 
 .. code-block:: console
 
@@ -190,7 +194,11 @@ Example TEM run:
        --resistivities 200,5,1000 \
        --thicknesses 100,500 \
        --solver tem \
+       --times 1e-5:1e-2 --n-times 25 \
+       --loop-radius 50 --ramp-time 2e-5 \
        --format json
+
+An empty ``--thicknesses ""`` with one resistivity gives a half-space.
 
 Options
 ~~~~~~~
@@ -223,6 +231,18 @@ Options
    * - ``--n-freqs``
      - ``30``
      - Number of log-spaced frequencies. Minimum is ``2``.
+   * - ``--times``
+     - ``1e-5:1e-2``
+     - Time range in s after the turn-off (``tem`` only).
+   * - ``--n-times``
+     - ``30``
+     - Number of log-spaced times. Minimum is ``2``.
+   * - ``--loop-radius``
+     - ``50``
+     - Central-loop transmitter radius in m (``tem`` only).
+   * - ``--ramp-time``
+     - ``0``
+     - Duration in s of a linear turn-off ramp (``tem`` only).
    * - ``--format``
      - ``text``
      - Print text, JSON, or CSV.
@@ -244,7 +264,8 @@ Validation Rules
   resistivities;
 * ``--geology`` is combined with explicit layer values;
 * the geology scenario name is unknown;
-* ``--n-freqs`` is less than ``2``.
+* ``--n-freqs`` or ``--n-times`` is less than ``2``;
+* ``--ramp-time`` is negative or ``--loop-radius`` is not positive.
 
 ``forward generate``
 --------------------

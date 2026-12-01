@@ -91,6 +91,13 @@
 
 # Versioned public PCBH contract resources. These friendly URLs remain stable
 # while the source files stay packaged with pyCSAMT and reviewable in Git.
+# Academic-licence service for pyCSAMT Desktop
+# (netlify/functions/academic-license.mjs). Its secrets are environment
+# variables set in the Netlify UI; see the function's header.
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
 [[redirects]]
   from = "/schemas/pcbh/0.1/schema.json"
   to = "https://raw.githubusercontent.com/earthai-tech/pycsamt/master/pycsamt/format/borehole/schemas/pcbh-0.1.schema.json"

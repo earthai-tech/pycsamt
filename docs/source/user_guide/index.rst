@@ -17,6 +17,7 @@ User Guide
    workflow_overview
    data_loading
    transformers
+   mtpy_interop
    map/index
    topo/index
    inversion/index

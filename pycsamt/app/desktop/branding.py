@@ -33,6 +33,8 @@ AUTHOR_WEBSITE = "https://lkouadio.com"
 # author line credits the lead developer
 COPYRIGHT_HOLDER = ORG_NAME
 AUTHOR_ROLE = "Lead developer of pyCSAMT"
+# where users without an institutional email ask for a licence key
+LICENSE_CONTACT = "kouadio.laurent@inphb.ci"
 LICENSE_SPDX = "LGPL-3.0"
 
 URL_DOCS = "https://pycsamt.org/"

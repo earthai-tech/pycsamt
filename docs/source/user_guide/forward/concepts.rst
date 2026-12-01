@@ -231,7 +231,8 @@ methods.
      - Frequency :math:`f`
      - Impedance, :math:`\rho_a`, phase.
    * - ``TEM1DForward``
-     - Central-loop step-off transient.
+     - Central-loop transient after an ideal step-off or a linear turn-off
+       ramp (``ramp_time``).
      - Time :math:`t`
      - :math:`\partial B_z / \partial t`.
 
@@ -271,6 +272,23 @@ A useful scale estimate is:
 
 where later times and more resistive earth tend to sample greater depths.
 This is only a sensitivity scale, not a direct depth conversion.
+
+Real transmitters switch off over a finite time. With ``ramp_time``
+:math:`\tau > 0`, ``TEM1DForward`` models a linear turn-off ending at
+:math:`t = 0`, whose response is the step-off derivative averaged over the
+ramp,
+
+.. math::
+   :label: eq-fwd-concepts-tem-ramp
+
+   \frac{\partial B_z}{\partial t}\bigg|_\tau(t)
+   = \frac{1}{\tau}\int_t^{t+\tau}
+     \frac{\partial B_z^{\mathrm{off}}}{\partial u}\,\mathrm{d}u .
+
+The ramp lowers the early-time amplitude and leaves late times, where
+:math:`t \gg \tau`, nearly unchanged; receiver filters are not modelled.
+The built-in TDEM inversion takes the ramp from
+``backend_options={"ramp_time": ...}``.
 
 2-D Forward Modelling
 ---------------------

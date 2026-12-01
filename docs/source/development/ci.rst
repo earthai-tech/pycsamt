@@ -62,10 +62,10 @@ Test Job
 The ``test`` job is the main compatibility check. It runs on
 ``ubuntu-latest`` against this Python matrix:
 
-* Python 3.9
 * Python 3.10
 * Python 3.11
 * Python 3.12
+* Python 3.13
 
 The matrix uses ``fail-fast: false``. A failure on one Python version
 does not cancel the others, which is useful when a dependency, typing
@@ -105,7 +105,7 @@ The current lint command is deliberately scoped:
 Ruff itself is configured in ``pyproject.toml``. Important settings
 include:
 
-* target Python version: ``py39``;
+* target Python version: ``py310``;
 * line length: ``62``;
 * enabled rule families: ``E``, ``F``, ``W``, ``I``, ``UP``, and ``B``;
 * ignored rule: ``B008``;

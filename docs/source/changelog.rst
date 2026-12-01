@@ -33,6 +33,21 @@ Latest release
 
 .. _changelog-latest:
 
+**2.7.0** — *2026-11-30* — an interoperability and correctness
+release. pyCSAMT reads and writes MTpy v2 station objects in memory
+(:func:`~pycsamt.transformers.from_mtpy`,
+:func:`~pycsamt.transformers.to_mtpy`), and every
+:mod:`pycsamt.emtools` function accepts an ``MTData`` directly. The
+physics-informed inverters weight data by their errors and use a
+corrected layered-earth recursion, ``TEM1DForward`` returns the
+step-off :math:`\partial B_z/\partial t` in T/s and models a turn-off
+ramp, and the research 3-D solver gains an air layer that captures
+galvanic effects. Field QC, impedance frames, station tables, an
+ATEXHG reader and shorter imports are new. Python 3.10 or newer is
+required. DOI `10.5281/zenodo.24711821 <https://doi.org/10.5281/zenodo.24711821>`__.
+:ref:`Full 2.7.0 entry <changelog-2-7-0>` · :ref:`Release notes
+<release_v2_7_0>`.
+
 **2.6.5** — *2026-11-24* — a correctness and agent-extensibility
 release. Agent Master gains a plugin interface for its workflow
 registry, plan validators and run record (:mod:`pycsamt.agents.plugins`,
@@ -41,7 +56,7 @@ before the review gate. The PCSF core now comes from the standalone
 ``pcsf`` package, and fixes cover the CSAMT near-field correction,
 MARE2DEM region ids, non-UTF-8 EDI headers, ``Site(path)``, Occam2D
 plots and mesh depth, and gfortran 10 solver builds. DOI
-`10.5281/zenodo.24493348 <https://doi.org/10.5281/zenodo.24493348>`__.
+`10.5281/zenodo.24596014 <https://doi.org/10.5281/zenodo.24596014>`__.
 :ref:`Full 2.6.5 entry <changelog-2-6-5>` · :ref:`Release notes
 <release_v2_6_5>`.
 

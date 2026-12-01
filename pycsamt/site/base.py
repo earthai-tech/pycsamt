@@ -983,6 +983,80 @@ class Site(SiteMixin):
             source = EMTF.from_xml(source)
         return cls(source, on_loss=on_loss)
 
+    @classmethod
+    def from_mtpy(cls, source: Any, *, on_loss: str = "warn") -> Site:
+        r"""
+        Construct a :class:`Site` from one MTpy v2 station.
+
+        Parameters
+        ----------
+        source : mtpy.MT or mt_metadata TF
+            A single MTpy station.
+        on_loss : {"warn", "raise", "ignore"}, default "warn"
+            Policy applied when the EDI view is later materialized.
+
+        Returns
+        -------
+        Site
+            An EMTF-backed site (``backend == "xml"``).
+
+        Raises
+        ------
+        TypeError
+            If ``source`` is a multi-station container; use
+            :meth:`Sites.from_mtpy` instead.
+
+        See Also
+        --------
+        Site.to_mtpy : The inverse conversion.
+        pycsamt.transformers.from_mtpy : Function form.
+        """
+
+        from ..transformers.mtpy_interop import (
+            from_mtpy,
+            is_mtpy_collection,
+        )
+
+        if is_mtpy_collection(source):
+            raise TypeError(
+                "Site.from_mtpy takes one station; use "
+                "Sites.from_mtpy for MTData/MTCollection"
+            )
+        out = from_mtpy(source, on_loss=on_loss)
+        if not isinstance(out, cls):
+            raise TypeError("Site.from_mtpy takes one station")
+        return out
+
+    def to_mtpy(self, *, survey: str | None = None) -> Any:
+        r"""
+        Convert this site to an MTpy v2 ``MT`` station.
+
+        Parameters
+        ----------
+        survey : str, optional
+            Survey identifier for the station. Defaults to the
+            site's own survey, if recorded.
+
+        Returns
+        -------
+        mtpy.MT
+            Station with impedance in field units and tipper.
+
+        Raises
+        ------
+        ImportError
+            If MTpy v2 is not installed.
+
+        See Also
+        --------
+        Site.from_mtpy : The inverse conversion.
+        pycsamt.transformers.to_mtpy : Function form.
+        """
+
+        from ..transformers.mtpy_interop import to_mtpy
+
+        return to_mtpy(self, survey=survey)
+
     def to_xml(self, target: Any = None, **kwargs) -> Any:
         r"""
         Serialize this site to EMTF XML.
@@ -1738,6 +1812,64 @@ class Sites(CoreObject):
             verbose=verbose,
         )
         return out if isinstance(out, list) else [out]
+
+    @classmethod
+    def from_mtpy(cls, source: Any, *, on_loss: str = "warn") -> Sites:
+        r"""
+        Construct :class:`Sites` from MTpy v2 objects.
+
+        Parameters
+        ----------
+        source : mtpy.MTData, mtpy.MTCollection, mtpy.MT or sequence
+            A multi-station container, one station, or a sequence
+            of stations.
+        on_loss : {"warn", "raise", "ignore"}, default "warn"
+            Policy applied when an EDI view is later materialized.
+
+        Returns
+        -------
+        Sites
+            EMTF-backed sites in container or input order.
+
+        See Also
+        --------
+        Sites.to_mtpy : The inverse conversion.
+        pycsamt.transformers.from_mtpy : Function form.
+        """
+
+        from ..transformers.mtpy_interop import from_mtpy
+
+        out = from_mtpy(source, on_loss=on_loss)
+        return out if isinstance(out, cls) else cls([out])
+
+    def to_mtpy(self, *, survey: str | None = None) -> Any:
+        r"""
+        Convert these sites to an MTpy v2 ``MTData`` container.
+
+        Parameters
+        ----------
+        survey : str, optional
+            Survey identifier for every station. Defaults to each
+            site's own survey, if recorded.
+
+        Returns
+        -------
+        mtpy.MTData
+            One ``MT`` station per site, in site order.
+
+        Raises
+        ------
+        ImportError
+            If MTpy v2 is not installed.
+
+        See Also
+        --------
+        Sites.from_mtpy : The inverse conversion.
+        """
+
+        from ..transformers.mtpy_interop import to_mtpy
+
+        return to_mtpy(self, survey=survey)
 
     def to_edicollection(
         self,
@@ -3054,6 +3186,26 @@ def _to_sites(
     if isinstance(x, Sites):
         return x
 
+    # MTpy v2 objects (MT, TF, MTData, MTCollection) become
+    # EMTF-backed sites; a mixed sequence keeps its other items for
+    # the coercion below.
+    from ..transformers.mtpy_interop import from_mtpy, is_mtpy_object
+
+    if is_mtpy_object(x):
+        out = from_mtpy(x)
+        return out if isinstance(out, Sites) else Sites([out])
+    if isinstance(x, (list, tuple)) and any(
+        is_mtpy_object(it) for it in x
+    ):
+        converted: list[Any] = []
+        for it in x:
+            if not is_mtpy_object(it):
+                converted.append(it)
+                continue
+            out = from_mtpy(it)
+            converted.extend(out if isinstance(out, Sites) else [out])
+        x = converted
+
     # 0) XML-aware pre-pass: pull out anything XML-native (an EMTF
     # object, a .xml path, an XML-backed Site, or *.xml files found
     # inside a directory) without disturbing the EDI-only logic below.
@@ -3118,6 +3270,33 @@ def _to_sites(
     # 2a) Single Site object — wrap its EDIFile directly
     if isinstance(x, Site):
         return Sites([x.edi])
+
+    # 2a') A sequence mixing paths with EDI-like objects: the
+    # object branch below cannot read paths and used to drop them
+    # silently, so coerce the two groups separately, keeping order.
+    if isinstance(x, (list, tuple)) and any(
+        _is_pathlike(it) for it in x
+    ):
+        sites_out: list[Site] = []
+        for it in x:
+            part = _to_sites(
+                it,
+                recursive=recursive,
+                on_dup=on_dup,
+                strict=False,
+                verbose=verbose,
+                _skip_xml=True,
+            )
+            sites_out.extend(part)
+        sites_out = _dedup_sites(
+            sites_out, policy=on_dup, verbose=verbose
+        )
+        if strict and not sites_out:
+            raise ValueError(
+                "to_sites(strict=True): no EDI-like items could be "
+                "coerced from the provided input."
+            )
+        return Sites(sites_out)
 
     # 2b) Non-path inputs → coerce to collection
 

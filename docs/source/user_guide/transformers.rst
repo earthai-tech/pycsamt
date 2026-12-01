@@ -15,7 +15,9 @@ different reader, but each one leaves through the same door, an
 :class:`pycsamt.tdem.transform.TEMtoEDI`, lives in a different subpackage
 because its input physics (a transient decay, not a continuous-wave
 :term:`transfer function`) is genuinely different, but it honours the exact
-same contract and is covered here alongside the other four.
+same contract and is covered here alongside the other four. Stations
+already loaded in MTpy v2 take a separate path that bypasses EDI files
+altogether; see :doc:`mtpy_interop`.
 
 The Transformer Contract
 ------------------------

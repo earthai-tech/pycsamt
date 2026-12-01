@@ -1,117 +1,102 @@
-/* pyCSAMT — "Code in action" live-session player on the home page
- * (built by js/code-action.js from the captioned code-blocks inside the
- * .pyc-code-panel tab-set). One fixed stage per tab; examples type
- * themselves out in place. Uses pydata-sphinx-theme variables so
- * light/dark themes both work.
+/* pyCSAMT — "Code in action" terminal player (home page), built by
+ * js/code-action.js inside the .pyc-code-panel tab-set. Colours come from
+ * the terminal palette defined on .pyc-code-panel in pycsamt-home.css.
  */
 
-/* Header line: status triangle + running subtitle + numbered dots. */
-.pyc-ca-head {
+/* Example selector: small terminal "pane" buttons. */
+.pyc-ca-bar {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  min-height: 1.9rem;
-  margin: 0.1rem 0 0.65rem;
-}
-
-.pyc-ca-status {
-  font-size: 0.7rem;
-  line-height: 1;
-  color: var(--pyc-orange, var(--pst-color-primary));
-  opacity: 0;
-  transition: opacity 0.25s ease;
-}
-
-.pyc-ca-head.pyc-ca-running .pyc-ca-status {
-  opacity: 1;
-  animation: pyc-ca-pulse 1.1s ease-in-out infinite;
-}
-
-/* The example subtitle: bright while its code is typing, dimmed after. */
-.pyc-ca-title {
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: var(--pst-color-text-muted);
-  opacity: 0.6;
-  transition: color 0.3s ease, opacity 0.3s ease;
-}
-
-.pyc-ca-head.pyc-ca-running .pyc-ca-title {
-  color: var(--pyc-blue-dark, var(--pst-color-primary));
-  opacity: 1;
-}
-
-html[data-theme="dark"] .pyc-ca-head.pyc-ca-running .pyc-ca-title {
-  color: #b9cdf3;
+  min-height: 1.8rem;
+  margin: 0 0 0.55rem;
 }
 
 .pyc-ca-dots {
-  margin-left: auto;
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 0.35rem;
 }
 
 .pyc-ca-dot {
-  width: 1.55rem;
-  height: 1.55rem;
-  padding: 0;
-  border-radius: 50%;
-  border: 1px solid var(--pst-color-border);
-  background: var(--pst-color-background);
-  color: var(--pst-color-text-muted);
-  font-size: 0.72rem;
-  font-weight: 600;
-  line-height: 1;
+  padding: 0.18rem 0.6rem;
+  border: 1px solid var(--pyc-term-line, #30363d);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--pyc-term-dim, #8b949e);
+  font: 500 0.72rem/1.3 var(--pst-font-family-monospace, Consolas, monospace);
   cursor: pointer;
-  transition:
-    border-color 0.18s ease,
-    color 0.18s ease,
-    background 0.18s ease;
+  transition: color 0.15s ease, border-color 0.15s ease,
+    background 0.15s ease;
 }
 
 .pyc-ca-dot:hover {
-  border-color: var(--pyc-orange, var(--pst-color-primary));
-  color: var(--pyc-orange, var(--pst-color-primary));
+  color: var(--pyc-term-text, #e6edf3);
+  border-color: var(--pyc-term-dim, #8b949e);
 }
 
 .pyc-ca-dot-on {
-  background: var(--pyc-orange, var(--pst-color-primary));
-  border-color: var(--pyc-orange, var(--pst-color-primary));
-  color: #fff;
+  color: var(--pyc-term-text, #e6edf3);
+  border-color: var(--pyc-term-accent, #f0883e);
+  background: color-mix(in srgb, var(--pyc-term-accent, #f0883e) 14%,
+    transparent);
 }
 
-/* The stage: one example at a time, height locked to the tallest one. */
+/* The stage: one example at a time, height locked by the script. */
 .pyc-ca-stage {
   position: relative;
+  overflow: hidden;
 }
 
 .pyc-ca-stage .pyc-ca-block {
   margin: 0;
 }
 
-/* Typing caret. */
+/* Shell prompt naming the running example. */
+.pyc-ca-prompt {
+  font: 0.84rem/1.6 var(--pst-font-family-monospace, Consolas, monospace);
+  color: var(--pyc-term-text, #e6edf3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pyc-ca-env { color: var(--pyc-prompt-env, #7ee787); }
+.pyc-ca-cwd { color: var(--pyc-prompt-cwd, #79c0ff); }
+.pyc-ca-sym { color: var(--pyc-term-accent, #f0883e); }
+.pyc-ca-cmd { color: var(--pyc-syn-func, #d2a8ff); }
+.pyc-ca-file { color: var(--pyc-term-text, #e6edf3); }
+
+/* Characters not yet typed keep their place in the layout. */
+.pyc-ch.pyc-ch-off {
+  color: transparent !important;
+}
+
+/* Block caret: an overlay, so it can never move the text. */
 .pyc-ca-caret {
-  display: inline-block;
-  width: 2px;
-  height: 1.05em;
-  margin-left: 1px;
-  vertical-align: -0.18em;
-  background: var(--pyc-orange, var(--pst-color-primary));
-  animation: pyc-ca-blink 0.9s step-end infinite;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0.6em;
+  height: 1.2em;
+  border-radius: 1px;
+  background: var(--pyc-term-accent, #f0883e);
+  opacity: 0;
+  pointer-events: none;
+  font: 0.86rem/1 var(--pst-font-family-monospace, Consolas, monospace);
+  transition: opacity 0.2s ease;
+  animation: pyc-ca-blink 1.05s steps(1, end) infinite;
+}
+
+.pyc-ca-bar.pyc-ca-running ~ .pyc-ca-stage .pyc-ca-caret {
+  animation: none; /* solid while typing, blinking at rest */
 }
 
 @keyframes pyc-ca-blink {
-  50% { opacity: 0; }
-}
-
-@keyframes pyc-ca-pulse {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.25); opacity: 0.6; }
+  50% { visibility: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pyc-ca-caret,
-  .pyc-ca-head.pyc-ca-running .pyc-ca-status {
-    animation: none;
+  .pyc-ca-caret {
+    display: none;
   }
 }

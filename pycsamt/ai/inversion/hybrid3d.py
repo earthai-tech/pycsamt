@@ -67,6 +67,7 @@ from ._sites_bridge import (
     SiteObs2D,
     _interp_to_grid,
     _make_common_grid,
+    obs_errors_on_grid,
     obs_to_features_1d,
     sites_to_coords_3d,
     sites_to_obs_2d,
@@ -123,6 +124,17 @@ class HybridInverter3D(BaseHybridInverter):
     recursive : bool, default True
     on_dup : str, default ``'replace'``
     verbose : int, default 0
+    weighting : {'errors', 'uniform'}, default 'errors'
+        ``'errors'`` weights each apparent-resistivity and
+        phase residual by its inverse variance, propagated
+        from the impedance errors and floored by
+        *error_floor* and *phase_error_floor* (see
+        :func:`~pycsamt.ai.inversion._pinn_ops.data_weights`);
+        ``'uniform'`` gives every datum the same weight.
+    error_floor : float, default 0.05
+        Relative error floor on the apparent resistivity.
+    phase_error_floor : float, default 3.0
+        Error floor on the phase in degrees.
     """
 
     def __init__(
@@ -148,6 +160,9 @@ class HybridInverter3D(BaseHybridInverter):
         recursive: bool = True,
         on_dup: str = "replace",
         verbose: int = 0,
+        weighting: str = "errors",
+        error_floor: float = 0.05,
+        phase_error_floor: float = 3.0,
     ) -> None:
         if mode not in ("te", "tm", "both"):
             raise ValueError(
@@ -167,6 +182,9 @@ class HybridInverter3D(BaseHybridInverter):
         self.comp_te = comp_te
         self.comp_tm = comp_tm
         self.verbose = verbose
+        self.weighting = weighting
+        self.error_floor = float(error_floor)
+        self.phase_error_floor = float(phase_error_floor)
 
         self._ai_inv = self._load_ai_inverter(ai_inverter)
         self.n_layers = int(
@@ -249,6 +267,9 @@ class HybridInverter3D(BaseHybridInverter):
 
         # Build observed arrays for Stage 2
         lr_obs, ph_obs = self._build_obs_arrays()
+        lr_err, ph_err = obs_errors_on_grid(
+            self._obs, self.mode, self._freqs_grid
+        )
 
         if verbose:
             print(
@@ -271,6 +292,11 @@ class HybridInverter3D(BaseHybridInverter):
             epochs=self.epochs,
             device=dev,
             log_every=_every,
+            weighting=self.weighting,
+            error_floor=self.error_floor,
+            phase_error_floor=self.phase_error_floor,
+            log_rho_err=lr_err,
+            phase_err=ph_err,
             init_log_rho=init_log_rho,
             init_log_thick=init_log_thick,
             verbose=verbose,

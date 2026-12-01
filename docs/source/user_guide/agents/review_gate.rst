@@ -229,7 +229,7 @@ In The Agent Master Chat
 ------------------------
 
 The Agent Master web chat (``pycsamt.app.agent_master``) follows that
-cycle. Since 2.6.6:
+cycle. Since 2.7.0:
 
 * the chat picks the workflow from the parameter form, the keyword
   registry or the language model, and the orchestrator cross-check then

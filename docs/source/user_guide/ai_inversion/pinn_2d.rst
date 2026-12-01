@@ -179,17 +179,37 @@ smoothing:
 Data term
 ~~~~~~~~~
 
-For valid station–frequency cells, the data term combines squared differences
-in log10 apparent resistivity and normalized phase:
+For valid station–frequency cells, the data term combines weighted squared
+differences in log10 apparent resistivity and normalized phase:
 
 .. math::
    :label: eq-pinn2d-data-loss
 
    \mathcal L_{data} = \frac{1}{N_v}\sum_{s,f}
    \left[
-   (\log_{10}\rho_{a,sf}^{pred}-\log_{10}\rho_{a,sf}^{obs})^2
-   + \left(\frac{\phi_{sf}^{pred}-\phi_{sf}^{obs}}{90}\right)^2
+   w^{\rho}_{sf}(\log_{10}\rho_{a,sf}^{pred}-\log_{10}\rho_{a,sf}^{obs})^2
+   + w^{\phi}_{sf}\left(\frac{\phi_{sf}^{pred}-\phi_{sf}^{obs}}{90}\right)^2
    \right].
+
+With ``weighting="errors"`` (the default since 2.7.0) each weight is the
+inverse variance of the datum, scaled to mean one over the valid cells,
+
+.. math::
+   :label: eq-pinn2d-weights
+
+   w_{sf} = \frac{\sigma_{sf}^{-2}}
+   {N_v^{-1}\sum_{s',f'}\sigma_{s'f'}^{-2}},
+   \qquad
+   \sigma_{sf} = \max(\delta_{sf},\ \sigma_{\min}),
+
+where :math:`\delta_{sf}` is the standard error propagated from the impedance
+error, :math:`\delta(\log_{10}\rho_a) = (2/\ln 10)\,\delta Z/|Z|` and
+:math:`\delta\phi = \arcsin(\delta Z/|Z|)`, interpolated to the common grid.
+The floors are ``error_floor`` (relative, default 5 % of :math:`\rho_a`) and
+``phase_error_floor`` (default 3 degrees), the defaults of the deterministic
+backends; a datum without an error takes the floor. Data with equal errors
+give unit weights, and ``weighting="uniform"`` restores unit weights for all
+data.
 
 ``N_v`` is the number of finite observations after common-grid interpolation.
 Missing cells are excluded from the data term.
@@ -207,8 +227,9 @@ borrows structure from neighboring stations. Inspect valid-cell counts before
 interpreting weakly constrained stations.
 
 The 90-degree phase normalization makes the two residual blocks numerically
-comparable but is not an observational covariance model. Formal errors and
-station-specific uncertainty are not explicit weights in this objective.
+comparable. Because the weights are scaled to unit mean, they set the relative
+influence of the data within each block; the loss is not a chi-squared
+statistic.
 
 If project errors are available, compare the final section with an external
 normalized :term:`RMS misfit` calculation in :doc:`validation`. The optimizer
@@ -569,37 +590,40 @@ Executed WILLY smoke test
 The documentation generator executed a deliberately short CPU run on the 28
 EDI files in ``data/AMT/WILLY_data/L18PLT`` using eight layers, 24 common
 frequencies, TE/``xy``, 2 km configured depth, 20 epochs, and the constructor's
-default-scale learning rate of :math:`10^{-2}`.  The captured audit is:
+default-scale learning rate of :math:`10^{-2}`, with the default error
+weighting. The audit printed by the generator is:
 
 .. code-block:: text
 
    stations=28
    section_shape=(8, 28)
    thickness_shape=(7, 28)
-   loss_first=0.955507
-   loss_final=1.788527
-   minimum_loss=0.955507 at epoch 1
-   log10_apparent_resistivity_RMSE=0.805332
-   phase_RMSE_deg=40.579903
+   loss_first=0.790696
+   loss_final=0.583279
+   minimum_loss=0.583279 at epoch 20
+   log10_apparent_resistivity_RMSE=0.724132
+   phase_RMSE_deg=39.807929
+   normalized_RMS=14.257329
    finite_residual_rows=1484 of 1484
 
-This run fails the convergence gate: its final objective is 87.2% larger than
-the first recorded value, and the minimum occurs at epoch 1.  Smaller smoke-test
-learning rates of ``3e-3`` and ``1e-3`` also failed to improve the first loss.
-The resulting colors must therefore not be interpreted as WILLY geology.  They
-are retained below because a failed run is useful for demonstrating both the
-required diagnostic and the topographic display transformation.
+The objective decreases at every epoch and reaches its minimum at the last
+one, so the optimization is behaving; it has simply not finished. Twenty
+epochs leave the response far from the data: a phase misfit of about
+:math:`40^\circ` and a normalized RMS of 14, against about one for a model that
+fits the data to their errors. The colors below are therefore not WILLY
+geology. They are kept because a short run is the right way to check the
+diagnostics and the topographic display before committing to a long one.
 
 .. figure:: ../../images/user_guide/ai_inversion/pinn2d_willy_topography_audit.png
-   :alt: Increasing WILLY PINN2D loss, a flat depth section, and the same
-         rejected section draped below station elevations.
+   :alt: Decreasing WILLY PINN2D loss over 20 epochs, a flat depth section, and
+         the same section draped below station elevations.
    :align: center
    :width: 100%
 
    Executed WILLY L18 smoke-test audit.  The middle and right panels contain
    the same resistivity values; only their vertical coordinates differ.  The
-   title records the rejection so that the terrain rendering cannot be
-   mistaken for a validated inversion result.
+   title records that the model has not converged, so that the terrain
+   rendering cannot be mistaken for a validated inversion result.
 
 The complete executed plotting and audit code is available without interrupting
 the interpretation flow:
@@ -610,11 +634,11 @@ the interpretation flow:
    :linenos:
    :title: View executed WILLY PINN 2-D audit source code
 
-The loss panel overrides the visual appeal of the section.  In particular,
-terrain following does not repair the increasing objective or the large phase
-residual.  Before a scientific run, investigate initialization, objective
-scaling, component conventions, learning rate, and backend gradients; then
-repeat the gate with longer controlled runs and an independent response check.
+The misfit numbers outweigh the visual appeal of the section; terrain
+following does not reduce a large phase residual. A scientific run needs many
+more epochs, a check that the loss has levelled off, a normalized RMS near one
+or an explanation of why it cannot be reached (for instance 2-D or 3-D effects
+that layered columns cannot fit), and an independent response check.
 
 10. Extract resistivity and thickness
 -------------------------------------
@@ -721,7 +745,131 @@ Also verify the shapes/components returned by the forward response in the
 installed version. A single aggregate RMS can hide station-, frequency-, or
 mode-dependent mismatch.
 
-13. Plot the section correctly
+13. Weight data by errors
+-------------------------
+
+The data term of :eq:`eq-pinn2d-data-loss` weights each residual by the
+inverse variance of its datum (:eq:`eq-pinn2d-weights`). Field data rarely
+have uniform quality: on the 21 Broken Hill stations distributed with
+pyCSAMT the median impedance error is 0.7 %, but the errors grow at the
+longest periods, where the transfer-function estimates are noisier. The example
+below fits the TE apparent resistivity and phase twice, with error weights and
+with uniform weights. The stations form an areal array, not a profile, so the
+lateral weight is set to zero and every station is an independent 1-D column.
+
+.. code-block:: pycon
+
+   >>> import numpy as np
+   >>> import torch
+   >>> from pycsamt.ai.inversion import PINNInverter2D
+   >>>
+   >>> edis = "data/MT/broken-hill/edis"
+   >>> runs = {}
+   >>> for weighting in ("errors", "uniform"):
+   ...     _ = torch.manual_seed(0)
+   ...     runs[weighting] = PINNInverter2D(
+   ...         edis, n_layers=12, depth_max=20000.0, n_freqs=32, mode="te",
+   ...         lateral_weight=0.0, epochs=600, lr=2e-2, device="cpu",
+   ...         weighting=weighting,
+   ...     ).fit(verbose=False)
+   ...
+   >>> w_rho, w_phase = runs["errors"].data_weights()
+   >>> valid = w_rho > 0
+   >>> print(f"{valid.sum()} data on a {w_rho.shape} grid")
+   635 data on a (21, 32) grid
+   >>> print(f"rho weights {w_rho[valid].min():.3f} to {w_rho[valid].max():.2f}")
+   rho weights 0.016 to 1.20
+   >>> print(f"phase weights {w_phase[valid].min():.3f} to "
+   ...       f"{w_phase[valid].max():.2f}")
+   phase weights 0.061 to 1.06
+
+``data_weights()`` returns the weights used in the loss on the common
+frequency grid (``frequencies``), with zeros where a station has no datum.
+Above about 1 Hz the errors lie below the floors of 5 % in apparent
+resistivity and :math:`3^\circ` in phase, so these data share the same weight.
+At longer periods the propagated errors exceed the floors and the weights fall
+to 0.016, about 1/75 of the full weight: such a datum enters the loss as if its
+residual were nine times smaller.
+
+``normalized_rms()`` measures the fit in the same units, with each residual
+divided by its floored standard error. It is the statistic a weighted fit
+should improve:
+
+.. code-block:: pycon
+
+   >>> for name, inv in runs.items():
+   ...     print(f"{name:8s} normalized RMS {inv.normalized_rms():.2f}")
+   ...
+   errors   normalized RMS 2.61
+   uniform  normalized RMS 2.71
+
+Both values exceed one because the layered columns cannot reproduce the 2-D
+and 3-D effects present in these data; the weighted fit is closer to the data
+within their errors. The sections show where the weighting acts. The plotting
+code resamples each station's layers onto a common depth axis:
+
+.. code-block:: pycon
+
+   >>> import matplotlib.pyplot as plt
+   >>>
+   >>> def depth_section(inv, depth):
+   ...     section = inv.resistivity_section(as_log10=True)
+   ...     thickness = inv.thickness_section()
+   ...     out = np.empty((depth.size, section.shape[1]))
+   ...     for s in range(section.shape[1]):
+   ...         layer = np.searchsorted(np.cumsum(thickness[:, s]), depth,
+   ...                                 side="right")
+   ...         out[:, s] = section[np.clip(layer, 0, section.shape[0] - 1), s]
+   ...     return out
+   ...
+   >>> depth = np.linspace(0.0, 20000.0, 401)
+   >>> weighted = depth_section(runs["errors"], depth)
+   >>> uniform = depth_section(runs["uniform"], depth)
+   >>> freqs = runs["errors"].frequencies
+   >>> stations = np.arange(1, w_rho.shape[0] + 1)
+   >>> print("max |difference|", np.abs(weighted - uniform).max().round(2))
+   max |difference| 1.35
+   >>> fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.2))
+   >>> image = axes[0].pcolormesh(stations, freqs, w_rho.T, shading="nearest",
+   ...                            cmap="viridis", vmin=0.0, vmax=1.2)
+   >>> _ = axes[0].set(yscale="log", xlabel="Station", ylabel="Frequency (Hz)",
+   ...                 title=r"Weights $w^{\rho}$ (TE)")
+   >>> _ = fig.colorbar(image, ax=axes[0], label="weight")
+   >>> image = axes[1].pcolormesh(stations, depth / 1000.0, weighted,
+   ...                            shading="nearest", cmap="turbo_r",
+   ...                            vmin=0.0, vmax=4.0)
+   >>> axes[1].invert_yaxis()
+   >>> _ = axes[1].set(xlabel="Station", ylabel="Depth (km)",
+   ...                 title="Error-weighted section")
+   >>> _ = fig.colorbar(image, ax=axes[1], label=r"$\log_{10}\rho$ ($\Omega$ m)")
+   >>> image = axes[2].pcolormesh(stations, depth / 1000.0, weighted - uniform,
+   ...                            shading="nearest", cmap="RdBu_r",
+   ...                            vmin=-1.0, vmax=1.0)
+   >>> axes[2].invert_yaxis()
+   >>> _ = axes[2].set(xlabel="Station", ylabel="Depth (km)",
+   ...                 title="Weighted minus uniform")
+   >>> _ = fig.colorbar(image, ax=axes[2], label=r"$\Delta\log_{10}\rho$")
+   >>> fig.tight_layout()
+   >>> fig.savefig("pinn2d_error_weighting.png", dpi=150)
+
+.. figure:: ../../images/user_guide/ai_inversion/pinn2d_error_weighting.png
+   :alt: Weight map of the Broken Hill TE data, the error-weighted section and
+         its difference from the uniformly weighted section.
+   :align: center
+   :width: 100%
+
+   Broken Hill, TE mode. Left: weights :math:`w^{\rho}` on the common grid;
+   the dark band below about 1 Hz marks data whose errors exceed the floor,
+   and the bottom row has no data. Centre: error-weighted 1-D columns.
+   Right: weighted minus uniformly weighted section.
+
+The two sections agree closely in the upper part, which the well-determined
+high-frequency data control. The largest differences, up to 1.35 in
+:math:`\log_{10}\rho`, lie mostly at depth, which the down-weighted
+long-period data constrain. Uniform weighting remains available with
+``weighting="uniform"``; data with equal errors give the same loss either way.
+
+14. Plot the section correctly
 ------------------------------
 
 The section is defined by varying thicknesses, so ``imshow`` on layer index can
@@ -800,7 +948,7 @@ for presentation, label the factor prominently. Strong relief is also a reason
 to compare against a solver whose forward mesh actually includes topography;
 terrain draping alone is not a topographic correction.
 
-14. Run TE/TM and regularization scenarios
+15. Run TE/TM and regularization scenarios
 ------------------------------------------
 
 A defensible study includes separate modes:
@@ -838,7 +986,7 @@ Compare:
 Large disagreement may indicate dimensionality, distortion, component quality,
 or parameterization problems rather than a need to average modes.
 
-15. Compare with 1-D and classical 2-D results
+16. Compare with 1-D and classical 2-D results
 ----------------------------------------------
 
 The lateral weight should add demonstrable value over independent station
@@ -855,7 +1003,7 @@ Compare response fit using compatible error models. The PINN objective's phase
 normalization and missing-value mask need not match the classical solver's RMS.
 Do not rank methods by incomparable scalar values.
 
-16. Use the PINN agent for orchestration
+17. Use the PINN agent for orchestration
 ----------------------------------------
 
 :class:`pycsamt.agents.PINNInversionAgent` wraps the workflow and returns an
@@ -890,7 +1038,7 @@ constructor mapping: the generic agent interface does not expose every
 ``PINNInverter2D`` option such as mode and component selection. Use the lower-
 level class when those controls matter.
 
-17. Consider hybrid 2-D refinement
+18. Consider hybrid 2-D refinement
 ----------------------------------
 
 :class:`pycsamt.ai.inversion.HybridInverter2D` uses a fitted supervised
@@ -928,7 +1076,7 @@ validation: round-trip the exact checkpoint in the target environment and
 compare Stage-1 predictions, normalization state, dimensions, and versions
 before using it to initialize physics refinement.
 
-18. Assess uncertainty
+19. Assess uncertainty
 ----------------------
 
 ``PINNInverter2D`` returns one optimized solution and a total loss history. It
@@ -968,7 +1116,7 @@ This is not a posterior distribution. It is a sensitivity diagnostic showing
 where the interpretation depends on mode, regularization, layer count, data
 masks, or optimizer settings.
 
-19. Preserve a run record
+20. Preserve a run record
 -------------------------
 
 .. code-block:: text

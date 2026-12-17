@@ -5,9 +5,10 @@
 
 Read raw magnetotelluric field recordings (SAMTEX/LiMS
 ``.ts``, EMSLAB ``.asc``, EDI-embedded ``>TSERIES``, generic
-ASCII), estimate band-averaged cross-power spectra, recover
-the impedance tensor and tipper, and write complete SEG EDI
-files.
+ASCII, ATEXHG ``.atts``, Aether ``.oso``), estimate
+band-averaged cross-power spectra, recover the impedance
+tensor and tipper (also robustly, see
+:mod:`pycsamt.ts.robust`), and write complete SEG EDI files.
 
 Quick start
 -----------
@@ -38,6 +39,8 @@ __all__ = [
     "read_ascii",
     "read_atexhg",
     "read_atexhg_header",
+    "read_oso",
+    "read_oso_header",
     "SensorResponse",
     "read_sensor_response",
     "apply_sensor_response",
@@ -49,6 +52,11 @@ __all__ = [
     "ts_to_z",
     "ts_to_edifile",
     "ts_to_edi",
+    "DecimationLevel",
+    "default_levels",
+    "harmonic_mask",
+    "robust_regression",
+    "robust_ts_to_z",
 ]
 
 _EXPORTS = {
@@ -61,6 +69,8 @@ _EXPORTS = {
     "read_ascii": ("readers", "read_ascii"),
     "read_atexhg": ("atexhg", "read_atexhg"),
     "read_atexhg_header": ("atexhg", "read_atexhg_header"),
+    "read_oso": ("oso", "read_oso"),
+    "read_oso_header": ("oso", "read_oso_header"),
     "SensorResponse": ("calibrate", "SensorResponse"),
     "read_sensor_response": ("calibrate", "read_sensor_response"),
     "apply_sensor_response": ("calibrate", "apply_sensor_response"),
@@ -72,6 +82,11 @@ _EXPORTS = {
     "ts_to_z": ("convert", "ts_to_z"),
     "ts_to_edifile": ("convert", "ts_to_edifile"),
     "ts_to_edi": ("convert", "ts_to_edi"),
+    "DecimationLevel": ("robust", "DecimationLevel"),
+    "default_levels": ("robust", "default_levels"),
+    "harmonic_mask": ("robust", "harmonic_mask"),
+    "robust_regression": ("robust", "robust_regression"),
+    "robust_ts_to_z": ("robust", "robust_ts_to_z"),
 }
 
 
@@ -88,6 +103,7 @@ def __getattr__(name: str):
 if TYPE_CHECKING:  # pragma: no cover
     from ._base import CHANNEL_ORDER, TSData
     from .convert import ts_to_edi, ts_to_edifile, ts_to_z
+    from .oso import read_oso, read_oso_header
     from .process import (
         cross_spectra,
         preprocess,
@@ -101,4 +117,11 @@ if TYPE_CHECKING:  # pragma: no cover
         read_lims,
         read_ts,
         sniff_format,
+    )
+    from .robust import (
+        DecimationLevel,
+        default_levels,
+        harmonic_mask,
+        robust_regression,
+        robust_ts_to_z,
     )

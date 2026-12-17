@@ -31,6 +31,9 @@ Supported formats
 ``atexhg``
     ``<ATEXHG>`` binary ``.atts`` files (float32, channel
     interleaved); see :mod:`pycsamt.ts.atexhg`.
+``oso``
+    Aether ``.oso`` binary files (float32, frame interleaved
+    ``Ex, Ey, Hx, Hy``); see :mod:`pycsamt.ts.oso`.
 
 References
 ----------
@@ -56,6 +59,7 @@ from ..exceptions import FileHandlingError
 from ..log.logger import get_logger
 from ._base import CHANNEL_ORDER, TSData
 from .atexhg import is_atexhg, read_atexhg
+from .oso import is_oso, read_oso
 
 logger = get_logger(__name__)
 
@@ -87,13 +91,15 @@ def sniff_format(path: str | Path) -> str:
     """
     Guess the time-series file format.
 
-    Returns one of ``"atexhg"`` (binary, detected from its magic
-    bytes), ``"lims"``, ``"emslab"``, ``"edi"`` or ``"ascii"``
-    (fallback).
+    Returns one of ``"atexhg"`` or ``"oso"`` (binary, detected
+    from their magic bytes), ``"lims"``, ``"emslab"``, ``"edi"``
+    or ``"ascii"`` (fallback).
     """
     p = Path(path)
     if is_atexhg(p):
         return "atexhg"
+    if is_oso(p):
+        return "oso"
     head: list[str] = []
     with p.open("r", encoding="utf-8-sig", errors="replace") as f:
         for _ in range(400):
@@ -599,9 +605,10 @@ def read_ts(
     ----------
     path : str or Path
         Input file.
-    format : {'lims', 'emslab', 'edi', 'ascii', 'atexhg'}, optional
-        Force a reader.  When omitted the format is sniffed
-        with :func:`sniff_format`.
+    format : str, optional
+        Force a reader: ``'lims'``, ``'emslab'``, ``'edi'``,
+        ``'ascii'``, ``'atexhg'`` or ``'oso'``.  When omitted
+        the format is sniffed with :func:`sniff_format`.
     **kws
         Forwarded to the concrete reader (e.g. ``dt=`` and
         ``chan=`` for ``ascii``).
@@ -621,7 +628,7 @@ def read_ts(
     See Also
     --------
     read_lims, read_emslab, read_edi_tseries, read_ascii,
-    read_atexhg
+    read_atexhg, read_oso
     """
     fmt = (format or sniff_format(path)).strip().lower()
     if fmt == "lims":
@@ -634,7 +641,9 @@ def read_ts(
         return read_ascii(path, **kws)
     if fmt == "atexhg":
         return read_atexhg(path, **kws)
+    if fmt == "oso":
+        return read_oso(path, **kws)
     raise FileHandlingError(
         f"Unknown time-series format {fmt!r}. Expected "
-        "'lims', 'emslab', 'edi', 'ascii' or 'atexhg'."
+        "'lims', 'emslab', 'edi', 'ascii', 'atexhg' or 'oso'."
     )

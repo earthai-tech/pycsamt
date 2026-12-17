@@ -36,12 +36,20 @@ off-diagonal phases alone cannot tell the two apart; choose with
 
 Point flags
 -----------
-``err``: :math:`\delta|Z| / |Z| >` ``err_max``. ``quadrant``:
-polarity-normalised phase outside :math:`[-t, 90 + t]`. ``spike``:
-Hampel test along frequency on :math:`\log_{10}\rho_a` and
-:math:`\phi`. ``neighbour``: :math:`|\phi - \mathrm{median}(\phi_{nb})|`
-over the nearest stations exceeds a tolerance (phase is free of
-galvanic static shift, so a large departure is local noise or 3-D).
+Optional flags: ``coh``: multiple coherence below ``coh_min``.
+``nearfield``: cultural or source near field, recognised without
+a source offset from its signature :math:`\phi < \phi_{max}` and
+:math:`d\log_{10}\rho_a / d\log_{10} f < s_{max}` (a near-field
+response tends to :math:`\rho_a \propto 1/f`, slope -1, and
+:math:`\phi \to 0`; see :func:`near_field_mask`). ``mains``:
+frequency within ``mains_tol`` Hz of a power-line harmonic.
+Always computed: ``err``: :math:`\delta|Z| / |Z| >` ``err_max``.
+``quadrant``: polarity-normalised phase outside
+:math:`[-t, 90 + t]`. ``spike``: Hampel test along frequency on
+:math:`\log_{10}\rho_a` and :math:`\phi`. ``neighbour``:
+:math:`|\phi - \mathrm{median}(\phi_{nb})|` over the nearest
+stations exceeds a tolerance (phase is free of galvanic static
+shift, so a large departure is local noise or 3-D).
 
 Static shift
 ------------
@@ -68,6 +76,7 @@ __all__ = [
     "polarity_table",
     "find_duplicate_stations",
     "hampel_mask",
+    "near_field_mask",
     "point_qc_flags",
     "point_qc_table",
     "detect_band_break",
@@ -78,7 +87,7 @@ _MODES = {"xy": (0, 1), "yx": (1, 0)}
 _TARGET = {"xy": 45.0, "yx": -135.0}
 
 
-# ---------------------------------------------------------------- utils
+# ------------------------------------------------------------ utils
 def _wrap180(a):
     return -((-np.asarray(a, float) + 180.0) % 360.0 - 180.0)
 
@@ -352,6 +361,88 @@ def hampel_mask(
     return bad
 
 
+def near_field_mask(
+    log_rho: np.ndarray,
+    phase: np.ndarray,
+    freq: np.ndarray,
+    *,
+    phase_max: float = 12.0,
+    slope_max: float = -0.6,
+) -> np.ndarray:
+    r"""Points with a near-field (source or cultural) signature.
+
+    Close to a grounded source, whether a CSAMT transmitter or an
+    unknown cultural one (power line, pipeline, electrified
+    railway), the response leaves the plane-wave regime: the
+    apparent resistivity tends to :math:`\rho_a \propto 1/f` and
+    the phase to 0. Both conditions must hold, so a resistive layer
+    (falling :math:`\rho_a` at a normal phase) is not flagged. No
+    source offset is needed, unlike
+    :func:`pycsamt.emtools.fieldzone.classify_field_zones`.
+
+    Parameters
+    ----------
+    log_rho : ndarray, shape (n_freq,)
+        :math:`\log_{10}\rho_a`; NaN allowed.
+    phase : ndarray, shape (n_freq,)
+        Phase (deg) normalised to the first quadrant.
+    freq : ndarray, shape (n_freq,)
+        Frequencies (Hz), > 0, any monotonic order.
+    phase_max : float, default 12.0
+        Phase (deg) below which a point can be near field.
+    slope_max : float, default -0.6
+        Local slope :math:`d\log_{10}\rho_a / d\log_{10} f`
+        below which a point can be near field.
+
+    Returns
+    -------
+    ndarray of bool, shape (n_freq,)
+        True for near-field points; False where the slope is
+        undefined (NaN neighbours, fewer than two finite points).
+
+    Raises
+    ------
+    ValueError
+        If the inputs differ in length or a frequency is not > 0.
+
+    Notes
+    -----
+    The slope is the centred finite difference of
+    :math:`\log_{10}\rho_a` with respect to :math:`\log_{10} f`
+    over the finite points (one-sided at the ends). For a
+    plane wave over a layered earth the slope lies within
+    :math:`[-1, 1]` and is tied to the phase by
+    :math:`\phi \approx 45^\circ (1 - s)` (Weidelt's
+    approximation, with :math:`s` the slope in :math:`\log f`),
+    so a slope near -1 implies a phase near 90 deg, not 0; the
+    combination slope :math:`\approx -1` with phase
+    :math:`\approx 0` is incompatible with plane-wave induction.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from pycsamt.emtools.fieldqc import near_field_mask
+    >>> f = np.array([1000.0, 300.0, 100.0, 30.0, 10.0])
+    >>> lr = np.log10(np.array([1.0, 3.3, 10.0, 30.0, 30.0]))
+    >>> near_field_mask(lr, [2, 3, 4, 40, 45], f)
+    array([ True,  True,  True, False, False])
+    """
+    lr = np.asarray(log_rho, float)
+    ph = np.asarray(phase, float)
+    f = np.asarray(freq, float)
+    if not lr.shape == ph.shape == f.shape or lr.ndim != 1:
+        raise ValueError("log_rho, phase and freq must be 1-D of "
+                         "equal length.")
+    if np.any(~(f > 0)):
+        raise ValueError("frequencies must be > 0.")
+    slope = np.full(lr.shape, np.nan)
+    ok = np.isfinite(lr)
+    if ok.sum() >= 2:
+        slope[ok] = np.gradient(lr[ok], np.log10(f[ok]))
+    with np.errstate(invalid="ignore"):
+        return (ph < phase_max) & (slope < slope_max)
+
+
 def point_qc_flags(
     z: np.ndarray,
     z_err: np.ndarray,
@@ -363,6 +454,13 @@ def point_qc_flags(
     hampel_nsig: float = 3.0,
     floor_log_rho: float = 0.2,
     floor_phase: float = 10.0,
+    coherence: np.ndarray | None = None,
+    coh_min: float = 0.8,
+    near_field: bool = False,
+    nf_phase_max: float = 12.0,
+    nf_slope_max: float = -0.6,
+    mains: float | None = None,
+    mains_tol: float = 2.5,
 ) -> pd.DataFrame:
     """Per-frequency flags of one station (polarity-normalised z).
 
@@ -380,6 +478,18 @@ def point_qc_flags(
         Hampel window half-width and threshold.
     floor_log_rho, floor_phase : float
         Minimum Hampel departure in decades and degrees.
+    coherence : ndarray, shape (n_freq, 2), optional
+        Multiple coherence of the ``Ex`` and ``Ey`` predictions
+        (column 0 serves xy, column 1 yx). Adds ``coh_m``.
+    coh_min : float, default 0.8
+        Minimum coherence, in [0, 1].
+    near_field : bool, default False
+        Add ``nearfield_m`` from :func:`near_field_mask` with
+        ``nf_phase_max`` and ``nf_slope_max``.
+    mains : float, optional
+        Power-line fundamental (Hz). Adds a ``mains`` column,
+        True within ``mains_tol`` Hz of a harmonic (see
+        :func:`pycsamt.ts.robust.harmonic_mask`).
 
     Returns
     -------
@@ -387,10 +497,27 @@ def point_qc_flags(
         Columns ``freq``, ``log_rho_m`` (``0.2|Z|^2/f``, field units),
         ``phase_m`` (deg, yx shifted by +180 to [0, 90]),
         ``relerr_m`` and boolean ``err_m``, ``quadrant_m``,
-        ``spike_m`` for ``m`` in ``xy, yx``.
+        ``spike_m`` for ``m`` in ``xy, yx``; plus the optional
+        ``coh_m``, ``nearfield_m`` and ``mains`` flags.
+
+    Raises
+    ------
+    ValueError
+        If ``coherence`` does not have shape ``(n_freq, 2)`` or
+        ``coh_min`` is outside [0, 1].
     """
     f = np.asarray(freq, float)
     df = pd.DataFrame({"freq": f})
+    if coherence is not None:
+        coherence = np.asarray(coherence, float)
+        if coherence.shape != (f.size, 2):
+            raise ValueError("coherence must have shape (n_freq, 2).")
+        if not 0.0 <= coh_min <= 1.0:
+            raise ValueError("coh_min must be in [0, 1].")
+    if mains is not None:
+        from ..ts.robust import harmonic_mask
+
+        df["mains"] = harmonic_mask(f, base=mains, tol=mains_tol)
     for m, (i, j) in _MODES.items():
         zz = np.asarray(z)[:, i, j]
         with np.errstate(all="ignore"):
@@ -410,6 +537,13 @@ def point_qc_flags(
                         floor=floor_log_rho)
             | hampel_mask(ph, half=hampel_half, nsig=hampel_nsig,
                           floor=floor_phase))
+        if coherence is not None:
+            df[f"coh_{m}"] = ~(coherence[:, 0 if m == "xy" else 1]
+                               >= coh_min)
+        if near_field:
+            df[f"nearfield_{m}"] = near_field_mask(
+                lr, ph, f, phase_max=nf_phase_max,
+                slope_max=nf_slope_max)
     return df
 
 
@@ -420,6 +554,7 @@ def point_qc_table(
     assume: str = "E",
     neighbours: int = 2,
     neighbour_tol: float = 20.0,
+    coherence: dict[str, np.ndarray] | None = None,
     **flag_kws,
 ) -> pd.DataFrame:
     """Polarity-normalised point flags for a whole profile.
@@ -442,6 +577,10 @@ def point_qc_table(
         Stations on each side for the neighbour test.
     neighbour_tol : float, default 20.0
         Maximum phase departure from the neighbour median (deg).
+    coherence : dict of str to ndarray, optional
+        Station name to its ``(n_freq, 2)`` coherence array,
+        passed to :func:`point_qc_flags`; missing stations get no
+        ``coh`` flag.
     **flag_kws
         Passed to :func:`point_qc_flags`.
 
@@ -450,7 +589,8 @@ def point_qc_table(
     pandas.DataFrame
         Long table, one row per station and frequency, with the
         point flags, ``neighbour_m`` and an overall ``bad_m``
-        (any flag).
+        (any flag, including ``mains`` and the optional ``coh_m``
+        and ``nearfield_m`` when requested).
     """
     names, fs, zs, es = _station_arrays(sites)
     frames = []
@@ -458,7 +598,8 @@ def point_qc_table(
         pol = detect_polarity(z, f, band=band)
         zc = correct_polarity(z, flip_xy=pol["flip_xy"],
                               flip_yx=pol["flip_yx"], assume=assume)
-        d = point_qc_flags(zc, e, f, **flag_kws)
+        coh = None if coherence is None else coherence.get(n)
+        d = point_qc_flags(zc, e, f, coherence=coh, **flag_kws)
         d.insert(0, "station", n)
         d.insert(1, "order", k)
         frames.append(d)
@@ -477,15 +618,19 @@ def point_qc_table(
                                        r + neighbours + 1)) if q != r]
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", RuntimeWarning)
-                med[r] = np.nanmedian(arr[nb], axis=0) if nb else np.nan
+                med[r] = (np.nanmedian(arr[nb], axis=0) if nb
+                          else np.nan)
         lut = pd.DataFrame(med, index=piv.index, columns=piv.columns)
         nbv = np.array([lut.at[o, fk] for o, fk in
                         zip(tab.order, tab.fkey)])
         tab[f"neighbour_{m}"] = np.abs(tab[f"phase_{m}"] - nbv) \
             > neighbour_tol
-        tab[f"bad_{m}"] = tab[[f"err_{m}", f"quadrant_{m}",
-                               f"spike_{m}", f"neighbour_{m}"]].any(
-            axis=1)
+        cols = [c for c in (f"err_{m}", f"quadrant_{m}",
+                            f"spike_{m}", f"neighbour_{m}",
+                            f"coh_{m}", f"nearfield_{m}", "mains")
+                if c in tab]
+        # NaN (station without a coherence array) counts as unflagged
+        tab[f"bad_{m}"] = tab[cols].eq(True).any(axis=1)
     return tab.drop(columns="fkey")
 
 

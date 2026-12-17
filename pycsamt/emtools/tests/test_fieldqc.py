@@ -139,3 +139,79 @@ def test_static_shift_neighbours():
     assert s.loc["S4", "apply_xy"]
     assert not s.loc["S6", "apply_xy"]    # 1.6 > max_abs = 1
     assert not s.loc["S0", "apply_xy"]    # ~0 < min_abs
+
+
+# ------------------------------------ near field, coherence, mains
+def _nf_station():
+    """1-D response with a near-field tail above 100 Hz."""
+    z = _z1d()
+    hi = F > 100.0
+    rho = 100.0 * (100.0 / F[hi])               # rho ~ 1/f
+    z[hi, 0, 1] = np.sqrt(rho * F[hi] / 0.2) * np.exp(
+        1j * np.radians(3.0))
+    z[hi, 1, 0] = -z[hi, 0, 1]
+    return z
+
+
+def test_near_field_mask_signature_only():
+    from pycsamt.emtools.fieldqc import near_field_mask
+
+    lr = np.log10(100.0 * (100.0 / F))
+    assert near_field_mask(lr, np.full(F.size, 3.0), F).all()
+    # same falling rho at a normal phase: resistive layer, not NF
+    assert not near_field_mask(lr, np.full(F.size, 60.0), F).any()
+    # low phase but flat rho: not NF either
+    assert not near_field_mask(np.full(F.size, 2.0),
+                               np.full(F.size, 3.0), F).any()
+    lr2 = lr.copy()
+    lr2[::2] = np.nan
+    m = near_field_mask(lr2, np.full(F.size, 3.0), F)
+    assert not m[::2].any() and m[1::2].all()
+    one = np.full(F.size, np.nan)
+    one[0] = 1.0
+    assert not near_field_mask(one, np.zeros(F.size), F).any()
+
+
+def test_near_field_mask_errors():
+    from pycsamt.emtools.fieldqc import near_field_mask
+
+    with pytest.raises(ValueError):
+        near_field_mask(np.ones(3), np.ones(2), np.ones(3))
+    with pytest.raises(ValueError):
+        near_field_mask(np.ones(2), np.ones(2), np.array([1.0, 0.0]))
+
+
+def test_point_qc_flags_optional_columns():
+    from pycsamt.emtools.fieldqc import point_qc_flags
+
+    z = _nf_station()
+    base = point_qc_flags(z, np.abs(z) * 0.05, F)
+    assert not {"mains", "coh_xy", "nearfield_xy"} & set(base)
+    coh = np.full((F.size, 2), 0.95)
+    coh[-3:, 1] = 0.2
+    d = point_qc_flags(z, np.abs(z) * 0.05, F, coherence=coh,
+                       near_field=True, mains=50.0, mains_tol=5.0)
+    np.testing.assert_array_equal(d.nearfield_xy, F > 100.0)
+    np.testing.assert_array_equal(d.nearfield_yx, F > 100.0)
+    assert not d.coh_xy.any() and d.coh_yx.iloc[-3:].all()
+    np.testing.assert_array_equal(
+        d.mains, np.abs(F - 50.0 * np.maximum(np.round(F / 50), 1))
+        <= 5.0)
+    with pytest.raises(ValueError):
+        point_qc_flags(z, np.abs(z), F, coherence=np.ones((3, 2)))
+    with pytest.raises(ValueError):
+        point_qc_flags(z, np.abs(z), F, coherence=coh, coh_min=1.5)
+
+
+def test_point_qc_table_bad_includes_new_flags():
+    # the near-field station is last so that its phase does not
+    # bias the neighbour test of the others
+    sites = [_site(f"S{i}", _z1d()) for i in range(7)]
+    sites[6] = _site("S6", _nf_station())
+    coh = {"S3": np.zeros((F.size, 2))}
+    tab = point_qc_table(sites, near_field=True, coherence=coh)
+    s6 = tab[tab.station == "S6"]
+    assert s6.bad_xy[s6.freq > 100.0].all()
+    assert tab[tab.station == "S3"].bad_yx.all()
+    assert not tab[tab.station == "S0"].bad_xy.any()
+    assert tab.coh_xy[tab.station == "S0"].isna().all()

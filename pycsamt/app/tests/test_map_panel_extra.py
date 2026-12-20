@@ -571,7 +571,8 @@ class TestDrawMapDispatch:
 
     def test_empty_dataframe_shows_no_stations_title(self, panel):
         panel.set_dataframe(pd.DataFrame(columns=["ID", "Latitude", "Longitude"]))
-        assert panel._canvas.axes.get_title() == "No stations loaded"
+        assert panel._canvas_view.showing_canvas is False
+        assert panel._canvas_view._unavailable._title.text() == "No stations loaded"
 
     def test_elevation_map_no_column_shows_no_data(self, panel, coords_df):
         panel.set_dataframe(coords_df)

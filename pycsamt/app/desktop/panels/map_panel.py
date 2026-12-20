@@ -51,7 +51,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pycsamt.app.desktop.widgets.mpl_canvas import MplCanvas
+from pycsamt.app.desktop.widgets.canvas_stack import CanvasResultView
 
 # ── optional deps ─────────────────────────────────────────────────────────────
 
@@ -349,8 +349,16 @@ class MapPanel(QWidget):
         bar.addStretch()
         layout.addLayout(bar)
 
-        self._canvas = MplCanvas(self, toolbar=True)
-        layout.addWidget(self._canvas)
+        self._canvas_view = CanvasResultView(
+            self, toolbar=True,
+            empty_title="No stations loaded",
+            empty_reason="Load survey data to plot station locations on the map.",
+        )
+        self._canvas = self._canvas_view.canvas
+        self._canvas.set_refresh_callback(
+            lambda: self.redraw(), tooltip="Refresh map"
+        )
+        layout.addWidget(self._canvas_view)
 
         # Hover-reveal pop-out button — floats over the top-right corner.
         # Keep a reference on self: PySide6 only owns the button on the C++
@@ -372,6 +380,34 @@ class MapPanel(QWidget):
         self._df = df.copy().dropna(subset=["Latitude", "Longitude"])
         self._selected_id = None
         self._draw_map()
+
+    def load_pcsf(self, path: str, *, fetch_elevation: bool = False) -> None:
+        """Load a ``.pcsf``/``.pcsm`` inversion-result file's station table
+        as a station/elevation map.
+
+        Reuses :meth:`pycsamt.map.MapView.from_pcsf` — the same loader
+        ``Pcsf3DWindow`` uses for the 3-D scene — for its geo-referenced
+        station positions only; a PCSF file carries no impedance/frequency
+        data, so the "Depth"/"Resistivity" map types (which need
+        :attr:`_sites`) stay unavailable after this call and degrade to
+        their existing "no valid data" placeholder rather than erroring.
+        ``fetch_elevation`` defaults off, matching ``Pcsf3DWindow``'s own
+        offline-safe default (a ModEM/MARE2DEM result carries no real
+        elevation of its own; the lookup needs network access).
+        """
+        from pycsamt.map import MapView
+
+        self._sites = None
+        view = MapView.from_pcsf(path, fetch_elevation=fetch_elevation)
+        df = pd.DataFrame(
+            {
+                "ID": [s.id for s in view.data.stations],
+                "Latitude": [s.latitude for s in view.data.stations],
+                "Longitude": [s.longitude for s in view.data.stations],
+                "Elevation": [s.elevation for s in view.data.stations],
+            }
+        )
+        self.set_dataframe(df)
 
     def set_sites(self, sites) -> None:
         self._sites = sites
@@ -395,6 +431,10 @@ class MapPanel(QWidget):
         self._annots = {}
         self._canvas.axes.cla()
         self._canvas.draw()
+        self._canvas_view.show_unavailable(
+            "No stations loaded",
+            "Load survey data to plot station locations on the map.",
+        )
 
     def redraw(self, **kwargs) -> None:
         for k, v in kwargs.items():
@@ -489,9 +529,14 @@ class MapPanel(QWidget):
         self._annots = {}
 
         if self._df.empty:
-            ax.set_title("No stations loaded", fontsize=10, color="gray")
+            self._canvas_view.show_unavailable(
+                "No stations loaded",
+                "Load survey data to plot station locations on the map.",
+            )
             self._canvas.draw()
             return
+
+        self._canvas_view.show_canvas()
 
         # Decide coordinate system up front
         use_merc = self._provider not in (None, "None", "")

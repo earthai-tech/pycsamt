@@ -636,3 +636,58 @@ QListWidget#StationList::item:selected {
     background-color: #ccd0da;
     color: #04a5e5;
 }
+
+/* Analytical result unavailable / not-computable state */
+QWidget#UnavailableResultView { background: #e6e9ef; }
+QFrame#UnavailableResultCard {
+    background: #ffffff;
+    border: 1px solid #ccd0da;
+    border-radius: 12px;
+}
+QLabel#UnavailableResultBadge {
+    background: #e9efff;
+    color: #1e66f5;
+    border: 1px solid #b8c9f5;
+    border-radius: 13px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    padding: 2px 12px;
+}
+QLabel#UnavailableResultTitle {
+    color: #303446;
+    font-size: 20px;
+    font-weight: 650;
+    border: none;
+}
+QLabel#UnavailableResultReason {
+    color: #4c4f69;
+    font-size: 13px;
+    border: none;
+}
+QLabel#UnavailableResultGuidance {
+    background: #f2f4f8;
+    color: #5c5f77;
+    border: 1px solid #dce0e8;
+    border-radius: 7px;
+    padding: 10px 14px;
+    font-size: 12px;
+}
+
+QToolButton#PlotRefreshOverlay {
+    background: rgba(255, 255, 255, 38);
+    color: rgba(76, 79, 105, 95);
+    border: 1px solid rgba(188, 192, 204, 55);
+    border-radius: 18px;
+    font-size: 19px;
+    font-weight: 700;
+}
+QToolButton#PlotRefreshOverlay:hover {
+    background: rgba(255, 255, 255, 240);
+    color: #303446;
+    border-color: #1e66f5;
+}
+QToolButton#PlotRefreshOverlay:pressed {
+    background: #dce0e8;
+    color: #04a5e5;
+}

@@ -63,8 +63,8 @@ def test_canvas_created(panel):
 
 
 def test_initial_draw_is_empty_annotation(panel):
-    ax = panel._canvas.figure.axes[0]
-    assert len(ax.texts) >= 1
+    assert panel._canvas_view.showing_canvas is False
+    assert "data" in panel._canvas_view._unavailable._reason.text()
 
 
 # ── set_sites / set_dark_mode ─────────────────────────────────────────────
@@ -173,5 +173,7 @@ def test_refresh_clicked_signal_triggers_refresh(panel):
 
 def test_draw_empty_directly(panel):
     panel._draw_empty()
-    ax = panel._canvas.figure.axes[0]
-    assert any("QC" in t.get_text() or "data" in t.get_text() for t in ax.texts)
+    assert panel._canvas_view.showing_canvas is False
+    title = panel._canvas_view._unavailable._title.text()
+    reason = panel._canvas_view._unavailable._reason.text()
+    assert "QC" in title or "data" in title or "data" in reason

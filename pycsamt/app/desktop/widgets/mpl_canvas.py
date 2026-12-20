@@ -19,6 +19,7 @@ from matplotlib.figure import Figure
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QSizePolicy,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -51,6 +52,9 @@ class MplCanvas(QWidget):
     ) -> None:
         super().__init__(parent)
         FigureCanvasQTAgg, NavigationToolbar2QT = _qt_mpl_classes()
+
+        self._refresh_btn = None
+        self._refresh_connected = False
 
         self.figure = Figure(tight_layout=True)
         self.axes = self.figure.add_subplot(111)
@@ -133,6 +137,56 @@ class MplCanvas(QWidget):
 
         # Draw after the layout has settled
         QTimer.singleShot(0, self._canvas.draw_idle)
+        self._position_refresh_btn()
+
+    # ── Floating hover-reveal refresh button ────────────────────────────
+
+    def set_refresh_callback(
+        self,
+        callback,
+        tooltip: str = "Hard refresh — recompute this plot immediately",
+    ) -> None:
+        """Attach (or reassign) a floating refresh button to this canvas.
+
+        The button floats over the top-left corner of the canvas so it
+        stays out of the way of the navigation toolbar's own icons. It
+        stays nearly transparent until hovered (see the
+        ``PlotRefreshOverlay`` QSS rules) rather than a hard show/hide.
+        """
+        if self._refresh_btn is None:
+            self._refresh_btn = QToolButton(self)
+            self._refresh_btn.setObjectName("PlotRefreshOverlay")
+            self._refresh_btn.setText("↻")
+            self._refresh_btn.setFixedSize(32, 32)
+        elif self._refresh_connected:
+            self._refresh_btn.clicked.disconnect()
+        self._refresh_btn.setToolTip(tooltip)
+        self._refresh_btn.setAccessibleName(tooltip)
+        self._refresh_btn.clicked.connect(callback)
+        self._refresh_connected = True
+        self._refresh_btn.show()
+        self._refresh_btn.raise_()
+        self._position_refresh_btn()
+
+    @property
+    def refresh_button(self) -> QToolButton | None:
+        """The floating refresh button, once set_refresh_callback() has run."""
+        return self._refresh_btn
+
+    def _position_refresh_btn(self) -> None:
+        if self._refresh_btn is None:
+            return
+        margin = 6
+        self._refresh_btn.move(margin, margin)
+        self._refresh_btn.raise_()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._position_refresh_btn()
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        self._position_refresh_btn()
 
     def apply_theme(self, dark: bool) -> None:
         """Re-style an already-rendered figure when the app theme changes.

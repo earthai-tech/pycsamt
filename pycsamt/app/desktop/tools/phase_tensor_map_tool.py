@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pycsamt.app.desktop.widgets.mpl_canvas import MplCanvas
+from pycsamt.app.desktop.widgets.canvas_stack import CanvasResultView
 
 _COLOR_BY = ["skew", "ellipt", "theta", "alpha", "s1", "s2"]
 _TIPPER_CONV = ["parkinson", "wiese"]
@@ -183,8 +183,17 @@ class PhaseTensorMapDialog(QDialog):
         splitter.addWidget(ctrl)
 
         # ── Right: canvas ─────────────────────────────────────────────────
-        self._canvas = MplCanvas(parent=self)
-        splitter.addWidget(self._canvas)
+        self._canvas_view = CanvasResultView(
+            self,
+            toolbar=True,
+            empty_title="No map yet",
+            empty_reason="Click Draw Map to render the phase-tensor map.",
+        )
+        self._canvas = self._canvas_view.canvas
+        self._canvas.set_refresh_callback(
+            self._on_plot, tooltip="Redraw the phase-tensor map"
+        )
+        splitter.addWidget(self._canvas_view)
         splitter.setStretchFactor(1, 1)
 
         root.addWidget(splitter, stretch=1)
@@ -217,7 +226,9 @@ class PhaseTensorMapDialog(QDialog):
         self._run_btn.setEnabled(True)
         self._status_lbl.setText("Done.")
         self._canvas.show_figure(fig)
+        self._canvas_view.show_canvas()
 
     def _on_error(self, msg: str) -> None:
         self._run_btn.setEnabled(True)
         self._status_lbl.setText(f"Error: {msg}")
+        self._canvas_view.show_unavailable("Phase tensor map unavailable", msg)

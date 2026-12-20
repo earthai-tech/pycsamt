@@ -59,7 +59,7 @@ from pycsamt.app.desktop.controllers.pipeline_controller import (
     PipelineStep,
     StepStatus,
 )
-from pycsamt.app.desktop.widgets.mpl_canvas import MplCanvas
+from pycsamt.app.desktop.widgets.canvas_stack import CanvasResultView
 
 _ICONS = Path(__file__).parent.parent / "resources" / "icons"
 
@@ -329,9 +329,18 @@ class PipelineWindow(QWidget):
         preview_w = QWidget()
         pv = QVBoxLayout(preview_w)
         pv.setContentsMargins(4, 4, 4, 4)
-        self._preview_canvas = MplCanvas(preview_w, toolbar=False)
+        self._preview_view = CanvasResultView(
+            preview_w,
+            toolbar=False,
+            empty_title="No preview yet",
+            empty_reason="Select a completed step to preview its output.",
+        )
+        self._preview_canvas = self._preview_view.canvas
         self._preview_canvas.setMinimumHeight(200)
-        pv.addWidget(self._preview_canvas)
+        self._preview_canvas.set_refresh_callback(
+            self._on_refresh_preview, tooltip="Redraw this step's preview"
+        )
+        pv.addWidget(self._preview_view)
         self._btn_full_view = _btn(
             "📊  View full plot",
             "profile-view",
@@ -694,6 +703,11 @@ class PipelineWindow(QWidget):
 
     def _draw_step_preview(self, step: PipelineStep) -> None:
         if step.diag_fn is None or step.output_sites is None:
+            self._preview_view.show_unavailable(
+                "No preview yet",
+                "This step has no diagnostic preview, or has not "
+                "produced output yet.",
+            )
             return
         import inspect
 
@@ -701,6 +715,10 @@ class PipelineWindow(QWidget):
 
         fn = getattr(et, step.diag_fn, None)
         if fn is None:
+            self._preview_view.show_unavailable(
+                "Preview unavailable",
+                f"Diagnostic function {step.diag_fn!r} was not found.",
+            )
             return
         fig = self._preview_canvas.figure
         fig.clear()
@@ -711,9 +729,20 @@ class PipelineWindow(QWidget):
                 fn(step.output_sites, ax=ax, verbose=0)
             else:
                 fn(step.output_sites, verbose=0)
-        except Exception:
-            pass
-        self._preview_canvas.draw()
+            self._preview_canvas.draw()
+            self._preview_view.show_canvas()
+        except Exception as exc:
+            self._preview_view.show_unavailable(
+                "Preview unavailable", f"{step.diag_fn} failed: {exc}"
+            )
+
+    def _on_refresh_preview(self) -> None:
+        """Redraw the currently selected step's preview (hover-refresh)."""
+        if self._selected_step < 0 or self._selected_step >= len(
+            self._ctrl.steps
+        ):
+            return
+        self._draw_step_preview(self._ctrl.steps[self._selected_step])
 
     def _on_full_view(self) -> None:
         """Open the preview plot in a larger standalone window."""

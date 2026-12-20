@@ -54,7 +54,7 @@ from pycsamt.app.desktop.controllers.advanced_controller import (
     TopoPreviewController,
     describe_advanced_plot,
 )
-from pycsamt.app.desktop.widgets.mpl_canvas import MplCanvas
+from pycsamt.app.desktop.widgets.canvas_stack import CanvasResultView
 from pycsamt.app.desktop.windows._base import (
     PanelWindow,
     _icon,
@@ -629,8 +629,17 @@ class AdvancedToolsWindow(PanelWindow):
         page0 = QWidget()
         v0 = QVBoxLayout(page0)
         v0.setContentsMargins(0, 0, 0, 0)
-        self._canvas = MplCanvas(page0, toolbar=True)
-        v0.addWidget(self._canvas)
+        self._canvas_view = CanvasResultView(
+            page0,
+            toolbar=True,
+            empty_title="No plot yet",
+            empty_reason="Load survey data, pick a plot, then click Run.",
+        )
+        self._canvas = self._canvas_view.canvas
+        self._canvas.set_refresh_callback(
+            self._on_run, tooltip="Render selected plot"
+        )
+        v0.addWidget(self._canvas_view)
         self._content_stack.addWidget(page0)
 
         # ── Page 1: topo content ──────────────────────────────────────
@@ -660,8 +669,17 @@ class AdvancedToolsWindow(PanelWindow):
         bar_w1.setLayout(bar1)
         v1.addWidget(bar_w1)
 
-        self._canvas_topo = MplCanvas(page1, toolbar=True)
-        v1.addWidget(self._canvas_topo)
+        self._canvas_topo_view = CanvasResultView(
+            page1,
+            toolbar=True,
+            empty_title="No topography preview yet",
+            empty_reason="Load survey data, then click Preview / Refresh.",
+        )
+        self._canvas_topo = self._canvas_topo_view.canvas
+        self._canvas_topo.set_refresh_callback(
+            self._refresh_topo_preview, tooltip="Refresh the preview canvas"
+        )
+        v1.addWidget(self._canvas_topo_view)
         self._content_stack.addWidget(page1)
 
         # ── Page 2: conversion content ────────────────────────────────
@@ -687,15 +705,33 @@ class AdvancedToolsWindow(PanelWindow):
         # Tab 1 — Impedance Curves
         curves_page = QWidget()
         cp_v = QVBoxLayout(curves_page)
-        self._canvas_conv_curves = MplCanvas(curves_page, toolbar=False)
-        cp_v.addWidget(self._canvas_conv_curves)
+        self._canvas_conv_curves_view = CanvasResultView(
+            curves_page,
+            toolbar=False,
+            empty_title="No impedance curves yet",
+            empty_reason="Run a conversion to see impedance curves.",
+        )
+        self._canvas_conv_curves = self._canvas_conv_curves_view.canvas
+        self._canvas_conv_curves.set_refresh_callback(
+            self._on_conv_run, tooltip="Run the conversion"
+        )
+        cp_v.addWidget(self._canvas_conv_curves_view)
         self._conv_tabs.addTab(curves_page, "Impedance Curves")
 
         # Tab 2 — Station Map
         map_page = QWidget()
         mp_v = QVBoxLayout(map_page)
-        self._canvas_conv_map = MplCanvas(map_page, toolbar=False)
-        mp_v.addWidget(self._canvas_conv_map)
+        self._canvas_conv_map_view = CanvasResultView(
+            map_page,
+            toolbar=False,
+            empty_title="No station map yet",
+            empty_reason="Run a conversion to see the station map.",
+        )
+        self._canvas_conv_map = self._canvas_conv_map_view.canvas
+        self._canvas_conv_map.set_refresh_callback(
+            self._on_conv_run, tooltip="Run the conversion"
+        )
+        mp_v.addWidget(self._canvas_conv_map_view)
         self._conv_tabs.addTab(map_page, "Station Map")
 
         v2.addWidget(self._conv_tabs)
@@ -782,8 +818,12 @@ class AdvancedToolsWindow(PanelWindow):
             else:
                 self._canvas.draw()
             self._status_lbl.setText("Done.")
+            self._canvas_view.show_canvas()
         except Exception as exc:
             self._status_lbl.setText(f"Error: {exc}")
+            self._canvas_view.show_unavailable(
+                "Plot unavailable", f"{fn_name} failed: {exc}"
+            )
         finally:
             self._btn_run.setEnabled(True)
 
@@ -987,19 +1027,12 @@ class AdvancedToolsWindow(PanelWindow):
                 self._topo_ctrl.plot_fill_preview(fig)
             else:
                 self._topo_ctrl.plot_elevation_histogram(fig)
+            self._canvas_topo.draw()
+            self._canvas_topo_view.show_canvas()
         except Exception as exc:
-            fig.clear()
-            ax = fig.add_subplot(111)
-            ax.text(
-                0.5,
-                0.5,
-                f"Preview error: {exc}",
-                ha="center",
-                va="center",
-                transform=ax.transAxes,
-                fontsize=9,
+            self._canvas_topo_view.show_unavailable(
+                "Preview unavailable", f"Preview error: {exc}"
             )
-        self._canvas_topo.draw()
 
     def _on_topo_view_changed(self, _: int) -> None:
         self._refresh_topo_preview()
@@ -1194,10 +1227,24 @@ class AdvancedToolsWindow(PanelWindow):
             )
 
         # Refresh plots
-        self._conv_ctrl.plot_impedance_curves(self._canvas_conv_curves.figure)
-        self._canvas_conv_curves.draw()
-        self._conv_ctrl.plot_station_map(self._canvas_conv_map.figure)
-        self._canvas_conv_map.draw()
+        try:
+            self._conv_ctrl.plot_impedance_curves(
+                self._canvas_conv_curves.figure
+            )
+            self._canvas_conv_curves.draw()
+            self._canvas_conv_curves_view.show_canvas()
+        except Exception as exc:
+            self._canvas_conv_curves_view.show_unavailable(
+                "Impedance curves unavailable", str(exc)
+            )
+        try:
+            self._conv_ctrl.plot_station_map(self._canvas_conv_map.figure)
+            self._canvas_conv_map.draw()
+            self._canvas_conv_map_view.show_canvas()
+        except Exception as exc:
+            self._canvas_conv_map_view.show_unavailable(
+                "Station map unavailable", str(exc)
+            )
 
         n_ok = stats.get("n_total", 0)
         n_fail = stats.get("n_failures", 0)
@@ -1258,6 +1305,12 @@ class AdvancedToolsWindow(PanelWindow):
         for canvas in (self._canvas_conv_curves, self._canvas_conv_map):
             canvas.figure.clear()
             canvas.draw()
+        self._canvas_conv_curves_view.show_unavailable(
+            "No impedance curves yet", "Run a conversion to see impedance curves."
+        )
+        self._canvas_conv_map_view.show_unavailable(
+            "No station map yet", "Run a conversion to see the station map."
+        )
         self._btn_conv_commit.setEnabled(False)
         self._btn_conv_export.setEnabled(False)
         self._conv_status.setText("Cleared.")

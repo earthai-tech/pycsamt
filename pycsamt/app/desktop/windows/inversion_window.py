@@ -56,7 +56,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pycsamt.app.desktop.widgets.mpl_canvas import MplCanvas
+from pycsamt.app.desktop.panels.section_panel import SectionPanel
+from pycsamt.app.desktop.widgets.canvas_stack import CanvasResultView
 from pycsamt.app.desktop.windows._base import (
     PanelWindow,
     icon_button,
@@ -149,14 +150,60 @@ class InversionWindow(PanelWindow):
         self._tabs.setObjectName("InversionTabWidget")
 
         self._tab_log = self._build_log_tab()
-        self._tab_model = MplCanvas(toolbar=True)
-        self._tab_fit = MplCanvas(toolbar=True)
-        self._tab_convergence = MplCanvas(toolbar=True)
+        self._tab_model_view = CanvasResultView(
+            toolbar=True,
+            empty_title="No model yet",
+            empty_reason="Run an inversion to see the resistivity model.",
+        )
+        self._tab_fit_view = CanvasResultView(
+            toolbar=True,
+            empty_title="No fit data yet",
+            empty_reason="Run an inversion to compare observed and modeled responses.",
+        )
+        self._tab_convergence_view = CanvasResultView(
+            toolbar=True,
+            empty_title="No convergence data yet",
+            empty_reason="Run an inversion to see RMS/loss vs. iteration.",
+        )
+        self._tab_model = self._tab_model_view.canvas
+        self._tab_fit = self._tab_fit_view.canvas
+        self._tab_convergence = self._tab_convergence_view.canvas
+        # Publication-quality 2-D section viewer (ρ range, depth clip,
+        # colormap, topography drape, comparison overlay, export) — a
+        # strict upgrade over the "Model" tab's single inline plot, and
+        # independently loadable via its own "Load Result…" button, not
+        # only from a run started in this window. Occam2D-shaped results
+        # only (rho_2d/mesh.x_nodes/z_nodes/station_x); ModEM/MARE2DEM
+        # results use a different shape and are not pushed into it.
+        self._tab_section = SectionPanel()
+        # Per-station RMS misfit map — ModEM only (needs data_obs/data_pred
+        # with per-station geo/grid coordinates); complements the
+        # RMS-vs-iteration curve on the Convergence tab by showing *where*
+        # the fit is poor, not just how it evolved.
+        self._tab_misfitmap_view = CanvasResultView(
+            toolbar=True,
+            empty_title="No misfit map yet",
+            empty_reason="Run a ModEM inversion to see per-station RMS in plan view.",
+        )
+        self._tab_misfitmap = self._tab_misfitmap_view.canvas
+
+        for canvas in (
+            self._tab_model,
+            self._tab_fit,
+            self._tab_convergence,
+            self._tab_misfitmap,
+        ):
+            canvas.set_refresh_callback(
+                self._on_run,
+                tooltip="Rerun inversion — repeats the full solve",
+            )
 
         self._tabs.addTab(self._tab_log, "Log")
-        self._tabs.addTab(self._tab_model, "Model")
-        self._tabs.addTab(self._tab_fit, "Fit")
-        self._tabs.addTab(self._tab_convergence, "Convergence")
+        self._tabs.addTab(self._tab_model_view, "Model")
+        self._tabs.addTab(self._tab_section, "2-D Section")
+        self._tabs.addTab(self._tab_fit_view, "Fit")
+        self._tabs.addTab(self._tab_convergence_view, "Convergence")
+        self._tabs.addTab(self._tab_misfitmap_view, "Misfit Map")
 
         layout.addWidget(self._tabs)
 
@@ -362,7 +409,7 @@ class InversionWindow(PanelWindow):
         self._ai1_arch = QComboBox()
         self._ai1_arch.addItems(["resnet", "cnn1d", "fcn"])
         self._ai1_solver = QComboBox()
-        self._ai1_solver.addItems(["mt1d", "csamt1d"])
+        self._ai1_solver.addItems(["mt1d", "csamt1d", "tem1d"])
         self._ai1_n_layers = _ispin(5, 2, 20)
         self._ai1_n_samples = _ispin(2000, 100, 50000)
         self._ai1_epochs = _ispin(60, 5, 500)
@@ -400,51 +447,55 @@ class InversionWindow(PanelWindow):
         return w
 
     def _build_cfg_inv2d(self) -> QWidget:
+        # Trains/predicts through pycsamt.agents.inv2d_agent.Inv2DAgent
+        # (EMInverter2D U-Net), not a hand-rolled dataset/training path --
+        # batch size and learning rate are fixed internally by the agent
+        # (see its own execute()), so no widgets are exposed for them here;
+        # exposing controls the agent silently ignores would be misleading.
         w = QWidget()
         f = QFormLayout(w)
         f.setSpacing(3)
-        self._ai2_n_comp = _ispin(4, 1, 8)
+        self._ai2_physics = QComboBox()
+        self._ai2_physics.addItems(["mt1d (fast, tiled 1-D)", "mt2d (2-D finite-difference)"])
+        self._ai2_n_comp = _ispin(2, 1, 8)
         self._ai2_n_depth = _ispin(40, 10, 200)
         self._ai2_n_sta = _ispin(20, 2, 100)
         self._ai2_n_freq = _ispin(32, 8, 128)
         self._ai2_n_samples = _ispin(500, 50, 10000)
         self._ai2_epochs = _ispin(40, 5, 300)
-        self._ai2_batch = _ispin(16, 2, 128)
-        self._ai2_lr = _spin(1e-3, 1e-5, 1e-1, 5, 1e-4)
+        f.addRow("Physics:", self._ai2_physics)
         f.addRow("n_components:", self._ai2_n_comp)
         f.addRow("n_depth:", self._ai2_n_depth)
-        f.addRow("n_stations:", self._ai2_n_sta)
+        f.addRow("Stations/profile:", self._ai2_n_sta)
         f.addRow("n_freqs:", self._ai2_n_freq)
-        f.addRow("Train samples:", self._ai2_n_samples)
+        f.addRow("Train profiles:", self._ai2_n_samples)
         f.addRow("Epochs:", self._ai2_epochs)
-        f.addRow("Batch size:", self._ai2_batch)
-        f.addRow("Learning rate:", self._ai2_lr)
         return w
 
     def _build_cfg_inv3d(self) -> QWidget:
+        # Trains/predicts through pycsamt.agents.inv3d_agent.Inv3DAgent
+        # (GCNInverter3D) -- n_features is derived internally from n_freqs
+        # (4 components x n_freqs) and station count/coordinates come from
+        # the real loaded survey, not a configurable synthetic count, so
+        # neither has a widget here (see the agent's own execute()).
         w = QWidget()
         f = QFormLayout(w)
         f.setSpacing(3)
-        self._ai3_n_feat = _ispin(40, 10, 200)
+        self._ai3_physics = QComboBox()
+        self._ai3_physics.addItems(["mt1d (fast, tiled 1-D)", "mt3d (3-D finite-difference, small grid)"])
         self._ai3_n_layers = _ispin(5, 2, 20)
         self._ai3_hidden = QLineEdit("256,128,64")
         self._ai3_hidden.setToolTip("Hidden layer sizes, comma-separated")
         self._ai3_dropout = _spin(0.1, 0.0, 0.9, 2, 0.05)
-        self._ai3_n_sta = _ispin(16, 4, 100)
         self._ai3_n_samples = _ispin(300, 50, 5000)
         self._ai3_epochs = _ispin(40, 5, 300)
-        self._ai3_batch = _ispin(16, 2, 128)
-        self._ai3_lr = _spin(1e-3, 1e-5, 1e-1, 5, 1e-4)
         self._ai3_radius = _spin(5000.0, 100.0, 1e6, 0, 500.0)
-        f.addRow("n_features:", self._ai3_n_feat)
+        f.addRow("Physics:", self._ai3_physics)
         f.addRow("n_layers:", self._ai3_n_layers)
         f.addRow("Hidden layers:", self._ai3_hidden)
         f.addRow("Dropout:", self._ai3_dropout)
-        f.addRow("Stations:", self._ai3_n_sta)
-        f.addRow("Train samples:", self._ai3_n_samples)
+        f.addRow("Train profiles:", self._ai3_n_samples)
         f.addRow("Epochs:", self._ai3_epochs)
-        f.addRow("Batch size:", self._ai3_batch)
-        f.addRow("Learning rate:", self._ai3_lr)
         f.addRow("Graph radius (m):", self._ai3_radius)
         return w
 
@@ -866,18 +917,22 @@ class InversionWindow(PanelWindow):
                 }
             )
         elif engine == "inv2d":
+            physics = "mt2d" if self._ai2_physics.currentIndex() == 1 else "mt1d"
             p.update(
                 {
+                    "physics": physics,
                     "n_components": self._ai2_n_comp.value(),
                     "n_depth": self._ai2_n_depth.value(),
                     "n_stations": self._ai2_n_sta.value(),
                     "n_freq": self._ai2_n_freq.value(),
                     "n_samples": self._ai2_n_samples.value(),
                     "epochs": self._ai2_epochs.value(),
-                    "batch_size": self._ai2_batch.value(),
-                    "lr": self._ai2_lr.value(),
+                    # Inv2DAgent trains/predicts on the real loaded Sites
+                    # directly, not a pre-built X_obs array.
+                    "sites": self._selected_sites(),
                 }
             )
+            return p
         else:
             hidden_txt = self._ai3_hidden.text().strip()
             try:
@@ -886,22 +941,23 @@ class InversionWindow(PanelWindow):
                 ]
             except ValueError:
                 hidden = [256, 128, 64]
+            physics = "mt3d" if self._ai3_physics.currentIndex() == 1 else "mt1d"
             p.update(
                 {
-                    "n_features": self._ai3_n_feat.value(),
+                    "physics": physics,
                     "n_layers": self._ai3_n_layers.value(),
                     "hidden": hidden,
                     "dropout": self._ai3_dropout.value(),
-                    "n_sta": self._ai3_n_sta.value(),
                     "n_samples": self._ai3_n_samples.value(),
                     "epochs": self._ai3_epochs.value(),
-                    "batch_size": self._ai3_batch.value(),
-                    "lr": self._ai3_lr.value(),
                     "radius": self._ai3_radius.value(),
-                    "n_freq": 20,
+                    # Inv3DAgent trains/predicts on the real loaded Sites
+                    # directly, not a pre-built X_obs array.
+                    "sites": self._selected_sites(),
                 }
             )
-        # Attach observed data if sites are loaded
+            return p
+        # 1-D only: attach the legacy X_obs array (see _build_X_obs).
         p["X_obs"] = self._build_X_obs(engine, dim, p)
         return p
 
@@ -990,10 +1046,42 @@ class InversionWindow(PanelWindow):
     # =========================================================================
 
     def _plot_trad_result(self, result) -> None:
-        """Plot Occam2D / ModEM / MARE2DEM result."""
-        # Model tab
+        """Plot Occam2D / ModEM / MARE2DEM result.
+
+        Occam2D's ``InversionResult`` implements ``plot_model``/
+        ``plot_response``/``plot_misfit`` directly, so the generic
+        ``ax=`` path below works for it unmodified. **ModEM's and
+        MARE2DEM's result classes implement neither** — all of their
+        plotting lives in dedicated ``models.<engine>.plot`` classes
+        (confirmed by reading both ``results.py`` files: zero ``plot_*``
+        methods). Before this fix the generic calls silently fell through
+        to Occam2D's own ``PlotModel`` for *any* engine (wrong shape,
+        always raised) or to a bare ``except Exception`` for Fit/
+        Convergence, so every ModEM/MARE2DEM run rendered nothing but
+        "... plot unavailable" placeholders in all three tabs.
+        """
+        engine = self._current_engine()
+        if engine == "modem":
+            self._plot_modem_result(result)
+        elif engine == "mare2dem":
+            self._plot_mare2dem_result(result)
+        else:
+            self._plot_occam2d_result(result)
+        self._tabs.setCurrentIndex(1)
+
+        # 2-D Section tab — Occam2D-shaped results only (rho_2d/mesh.*);
+        # ModEM/MARE2DEM results use a different shape SectionPanel does
+        # not understand, so leave that tab as-is for those engines.
+        if engine == "occam2d":
+            try:
+                self._tab_section.set_result(result)
+            except Exception as exc:
+                self._log(f"2-D Section plot error: {exc}")
+
+    def _plot_occam2d_result(self, result) -> None:
         self._tab_model.figure.clear()
         ax = self._tab_model.figure.add_subplot(111)
+        err = None
         try:
             result.plot_model(ax=ax)
         except AttributeError:
@@ -1002,33 +1090,150 @@ class InversionWindow(PanelWindow):
 
                 PlotModel(result).plot(ax=ax)
             except Exception as exc:
-                ax.set_title(f"Model plot unavailable: {exc}")
-        self._tab_model.figure.tight_layout()
-        self._tab_model.draw()
-        self._tabs.setCurrentIndex(1)
+                err = str(exc)
+        except Exception as exc:
+            err = str(exc)
+        if err is None:
+            self._tab_model.figure.tight_layout()
+            self._tab_model.draw()
+            self._tab_model_view.show_canvas()
+        else:
+            self._tab_model_view.show_unavailable("Model plot unavailable", err)
 
-        # Fit tab — predicted vs observed response
         self._tab_fit.figure.clear()
         ax = self._tab_fit.figure.add_subplot(111)
         try:
             result.plot_response(ax=ax)
+            self._tab_fit.figure.tight_layout()
+            self._tab_fit.draw()
+            self._tab_fit_view.show_canvas()
         except Exception as exc:
-            ax.set_title(f"Response plot unavailable: {exc}")
-        self._tab_fit.figure.tight_layout()
-        self._tab_fit.draw()
+            self._tab_fit_view.show_unavailable("Response plot unavailable", str(exc))
 
-        # Convergence tab — RMS vs iteration
         self._tab_convergence.figure.clear()
         ax = self._tab_convergence.figure.add_subplot(111)
         try:
             result.plot_misfit(ax=ax)
+            self._tab_convergence.figure.tight_layout()
+            self._tab_convergence.draw()
+            self._tab_convergence_view.show_canvas()
         except Exception as exc:
-            ax.set_title(f"Convergence plot unavailable: {exc}")
-        self._tab_convergence.figure.tight_layout()
-        self._tab_convergence.draw()
+            self._tab_convergence_view.show_unavailable(
+                "Convergence plot unavailable", str(exc)
+            )
+
+        # No per-station RMS map for Occam2D (1-D-per-station profile fit,
+        # not a spatial data file) — explain rather than leave it blank.
+        self._tab_misfitmap_view.show_unavailable(
+            "Misfit map is ModEM-only",
+            "Occam2D reports a per-station profile fit rather than a "
+            "spatial data file, so there is no plan-view RMS map to show.",
+        )
+
+    def _plot_modem_result(self, result) -> None:
+        from pycsamt.models.modem.plot import (
+            PlotDataFit,
+            PlotDepthMap,
+            PlotMisfit,
+            PlotMisfitMap,
+            PlotModel2D,
+        )
+
+        is_3d = str(getattr(result, "mode", "")).lower() == "3d"
+
+        # Model tab — PlotDepthMap (geo-aware, hull mask, contours,
+        # station markers) for a 3-D run; PlotModel2D cross-section
+        # otherwise.
+        try:
+            if is_3d:
+                fig = PlotDepthMap(result=result).plot()
+            else:
+                fig = PlotModel2D(result=result).plot()
+            self._tab_model.show_figure(fig)
+            self._tab_model_view.show_canvas()
+        except Exception as exc:
+            self._tab_model_view.show_unavailable("Model plot unavailable", str(exc))
+
+        # Fit tab — observed-vs-model ρ/φ with per-station RMS, first few
+        # stations (fast default; the full station list is available via
+        # PlotDataFit's own `stations=` outside the desktop app).
+        try:
+            fig = PlotDataFit(result=result, max_stations=3).plot()
+            self._tab_fit.show_figure(fig)
+            self._tab_fit_view.show_canvas()
+        except Exception as exc:
+            self._tab_fit_view.show_unavailable("Response plot unavailable", str(exc))
+
+        # Convergence tab — RMS vs iteration, parsed from the ModEM log.
+        try:
+            fig = PlotMisfit(result=result).plot()
+            self._tab_convergence.show_figure(fig)
+            self._tab_convergence_view.show_canvas()
+        except Exception as exc:
+            self._tab_convergence_view.show_unavailable(
+                "Convergence plot unavailable", str(exc)
+            )
+
+        # Misfit Map tab — per-station RMS in plan view.
+        try:
+            fig = PlotMisfitMap(result=result).plot()
+            self._tab_misfitmap.show_figure(fig)
+            self._tab_misfitmap_view.show_canvas()
+        except Exception as exc:
+            self._tab_misfitmap_view.show_unavailable("Misfit map unavailable", str(exc))
+
+    def _plot_mare2dem_result(self, result) -> None:
+        from pycsamt.models.mare2dem.plot import (
+            PlotConvergence,
+            PlotModel,
+            PlotResponse,
+        )
+
+        self._tab_model.figure.clear()
+        ax = self._tab_model.figure.add_subplot(111)
+        try:
+            PlotModel(result).plot(ax=ax)
+            self._tab_model.figure.tight_layout()
+            self._tab_model.draw()
+            self._tab_model_view.show_canvas()
+        except Exception as exc:
+            self._tab_model_view.show_unavailable("Model plot unavailable", str(exc))
+
+        self._tab_fit.figure.clear()
+        ax = self._tab_fit.figure.add_subplot(111)
+        try:
+            PlotResponse(result).plot(ax=ax)
+            self._tab_fit.figure.tight_layout()
+            self._tab_fit.draw()
+            self._tab_fit_view.show_canvas()
+        except Exception as exc:
+            self._tab_fit_view.show_unavailable("Response plot unavailable", str(exc))
+
+        self._tab_convergence.figure.clear()
+        ax = self._tab_convergence.figure.add_subplot(111)
+        try:
+            PlotConvergence(result).plot(ax=ax)
+            self._tab_convergence.figure.tight_layout()
+            self._tab_convergence.draw()
+            self._tab_convergence_view.show_canvas()
+        except Exception as exc:
+            self._tab_convergence_view.show_unavailable(
+                "Convergence plot unavailable", str(exc)
+            )
+
+        # No dedicated per-station RMS map class exists for MARE2DEM yet.
+        self._tab_misfitmap_view.show_unavailable(
+            "Misfit map is ModEM-only",
+            "No per-station RMS map is implemented for MARE2DEM results yet.",
+        )
 
     def _plot_ai_result(self, result: dict) -> None:
         dim = result.get("dim", "1D")
+        if dim in ("2D", "3D"):
+            self._plot_ai_agent_result(result)
+            self._tabs.setCurrentIndex(1)
+            return
+
         y_pred = result.get("y_pred")
         freqs = result.get("freqs")
 
@@ -1037,11 +1242,17 @@ class InversionWindow(PanelWindow):
         ax = self._tab_model.figure.add_subplot(111)
         if y_pred is not None:
             try:
-                self._plot_ai_model(ax, y_pred, dim, result)
+                self._plot_ai_model_1d(ax, y_pred, result)
+                self._tab_model.figure.tight_layout()
+                self._tab_model.draw()
+                self._tab_model_view.show_canvas()
             except Exception as exc:
-                ax.set_title(f"AI model plot error: {exc}")
-        self._tab_model.figure.tight_layout()
-        self._tab_model.draw()
+                self._tab_model_view.show_unavailable("AI model plot error", str(exc))
+        else:
+            self._tab_model_view.show_unavailable(
+                "No model prediction returned",
+                "The inversion did not return a resistivity prediction.",
+            )
         self._tabs.setCurrentIndex(1)
 
         # ── Fit tab: forward re-predict vs observed ──────────────────
@@ -1049,93 +1260,107 @@ class InversionWindow(PanelWindow):
         ax = self._tab_fit.figure.add_subplot(111)
         try:
             self._plot_ai_fit(ax, result, freqs)
+            self._tab_fit.figure.tight_layout()
+            self._tab_fit.draw()
+            self._tab_fit_view.show_canvas()
         except Exception as exc:
-            ax.set_title(f"Fit plot unavailable: {exc}")
-        self._tab_fit.figure.tight_layout()
-        self._tab_fit.draw()
+            self._tab_fit_view.show_unavailable("Fit plot unavailable", str(exc))
 
         # ── Convergence tab: training loss ───────────────────────────
+        self._plot_ai_convergence(result.get("inverter"))
+
+    def _plot_ai_agent_result(self, result: dict) -> None:
+        """Model/Fit/Convergence for the Inv2DAgent/Inv3DAgent path.
+
+        Both agents already produce a publication-ready section figure
+        internally (``result["figures"]``) -- reuse it via
+        ``MplCanvas.show_figure`` (the same mechanism the ModEM dispatch
+        above and the Agents window already use) instead of re-deriving
+        a plot from raw arrays, which is what the pre-agent code here
+        used to do (and which the agents' own richer output supersedes).
+        """
+        agent_result = result.get("agent_result")
+        figures = {} if agent_result is None else dict(agent_result.get("figures") or {})
+
+        self._tab_model.figure.clear()
+        if figures:
+            fig = next(iter(figures.values()))
+            self._tab_model.show_figure(fig)
+            self._tab_model_view.show_canvas()
+        else:
+            self._tab_model_view.show_unavailable(
+                "No figure returned",
+                "The inversion agent did not return a result figure.",
+            )
+
+        # Fit tab: agents don't return a raw X_obs/pred pair here, only a
+        # data-space RMS summary -- show that rather than nothing.
+        self._tab_fit.figure.clear()
+        ax = self._tab_fit.figure.add_subplot(111)
+        ax.set_axis_off()
+        rms = None if agent_result is None else agent_result.get("rms_global")
+        physics = None if agent_result is None else agent_result.get("physics")
+        lines = [f"Physics: {physics}" if physics else "", ]
+        if rms is not None:
+            lines.append(f"Data-space RMS: {rms:.3f}")
+        if agent_result is not None and agent_result.warnings:
+            lines.append(f"{len(agent_result.warnings)} warning(s) — see Log tab")
+        ax.text(
+            0.5, 0.5, "\n".join(l for l in lines if l) or "No summary available",
+            transform=ax.transAxes, ha="center", va="center", fontsize=10,
+        )
+        self._tab_fit.draw()
+        self._tab_fit_view.show_canvas()
+
+        inv = None if agent_result is None else agent_result.get("inverter")
+        self._plot_ai_convergence(inv)
+
+    def _plot_ai_convergence(self, inv) -> None:
+        if inv is None or not hasattr(inv, "loss_history_"):
+            self._tab_convergence_view.show_unavailable(
+                "Loss history not available",
+                "This inverter did not record a training-loss history.",
+            )
+            return
         self._tab_convergence.figure.clear()
         ax = self._tab_convergence.figure.add_subplot(111)
         try:
-            inv = result.get("inverter")
-            if inv is not None and hasattr(inv, "loss_history_"):
-                history = inv.loss_history_
-                ax.plot(history, "b-", lw=1.5)
-                ax.set_xlabel("Epoch")
-                ax.set_ylabel("Loss")
-                ax.set_title("Training loss")
-                ax.set_yscale("log")
-            else:
-                ax.set_title("Loss history not available")
+            history = inv.loss_history_
+            ax.plot(history, "b-", lw=1.5)
+            ax.set_xlabel("Epoch")
+            ax.set_ylabel("Loss")
+            ax.set_title("Training loss")
+            ax.set_yscale("log")
+            self._tab_convergence.figure.tight_layout()
+            self._tab_convergence.draw()
+            self._tab_convergence_view.show_canvas()
         except Exception as exc:
-            ax.set_title(f"Convergence: {exc}")
-        self._tab_convergence.figure.tight_layout()
-        self._tab_convergence.draw()
+            self._tab_convergence_view.show_unavailable("Convergence plot error", str(exc))
 
-    def _plot_ai_model(self, ax, y_pred, dim: str, result: dict) -> None:
-        if dim == "1D":
-            n_layers = result.get("n_layers", 5)
-            # y_pred shape: (n_stations, 2*n_layers-1)
-            # first n_layers cols = log10(rho), rest = thickness
-            for i, row in enumerate(y_pred[: min(5, len(y_pred))]):
-                rho = 10.0 ** row[:n_layers]
-                thick = row[n_layers:]
-                depths = np.concatenate(
-                    [[0], np.cumsum(thick), [np.sum(thick) * 1.5]]
-                )
-                ax.step(
-                    np.append(rho, rho[-1]),
-                    depths,
-                    where="post",
-                    label=f"sta {i + 1}",
-                    alpha=0.8,
-                )
-            ax.set_xscale("log")
-            ax.invert_yaxis()
-            ax.set_xlabel("Resistivity (Ω·m)")
-            ax.set_ylabel("Depth (m)")
-            ax.set_title("AI 1-D predicted models")
-            if len(y_pred) <= 5:
-                ax.legend(fontsize=8)
-        elif dim == "2D":
-            # y_pred shape: (n_profiles, n_stations, n_params)
-            n_stations = result.get("n_stations", 20)
-            n_depth = result.get("n_depth", 40)
-            rho_2d = (
-                y_pred[0, :, :n_depth]
-                if y_pred.ndim == 3
-                else y_pred[:n_stations, :n_depth]
+    def _plot_ai_model_1d(self, ax, y_pred, result: dict) -> None:
+        n_layers = result.get("n_layers", 5)
+        # y_pred shape: (n_stations, 2*n_layers-1)
+        # first n_layers cols = log10(rho), rest = thickness
+        for i, row in enumerate(y_pred[: min(5, len(y_pred))]):
+            rho = 10.0 ** row[:n_layers]
+            thick = row[n_layers:]
+            depths = np.concatenate(
+                [[0], np.cumsum(thick), [np.sum(thick) * 1.5]]
             )
-            im = ax.imshow(
-                rho_2d.T,
-                aspect="auto",
-                cmap="jet_r",
-                extent=[0, n_stations, n_depth, 0],
+            ax.step(
+                np.append(rho, rho[-1]),
+                depths,
+                where="post",
+                label=f"sta {i + 1}",
+                alpha=0.8,
             )
-            self._tab_model.figure.colorbar(im, ax=ax, label="log₁₀ ρ (Ω·m)")
-            ax.set_xlabel("Station index")
-            ax.set_ylabel("Depth index")
-            ax.set_title("AI 2-D predicted section (log₁₀ ρ)")
-        else:
-            coords = result.get("coords")
-            n_params = y_pred.shape[-1] if y_pred.ndim > 1 else 1
-            mid_col = n_params // 2
-            vals = y_pred[:, mid_col] if y_pred.ndim > 1 else y_pred
-            if coords is not None and len(coords) == len(vals):
-                sc = ax.scatter(
-                    coords[:, 0], coords[:, 1], c=vals, cmap="jet_r", s=60
-                )
-                self._tab_model.figure.colorbar(
-                    sc, ax=ax, label="log₁₀ ρ mid-depth"
-                )
-                ax.set_xlabel("X (m)")
-                ax.set_ylabel("Y (m)")
-            else:
-                ax.plot(vals, "o-")
-                ax.set_xlabel("Station")
-                ax.set_ylabel("log₁₀ ρ mid-depth")
-            ax.set_title("AI 3-D predicted resistivity")
+        ax.set_xscale("log")
+        ax.invert_yaxis()
+        ax.set_xlabel("Resistivity (Ω·m)")
+        ax.set_ylabel("Depth (m)")
+        ax.set_title("AI 1-D predicted models")
+        if len(y_pred) <= 5:
+            ax.legend(fontsize=8)
 
     def _plot_ai_fit(self, ax, result: dict, freqs) -> None:
         X_obs = result.get("X_obs")
@@ -1179,6 +1404,17 @@ class InversionWindow(PanelWindow):
         try:
             for site in sites.as_list():
                 self._station_list.addItem(QListWidgetItem(site.name))
+        except Exception:
+            pass
+
+    def set_dark_mode(self, dark: bool) -> None:
+        super().set_dark_mode(dark)
+        # SectionPanel does more on a theme change than the base class's
+        # generic MplCanvas.apply_theme() sweep (topo-aware colouring,
+        # colorbar, a full redraw) -- forward explicitly, same as every
+        # other window embedding it.
+        try:
+            self._tab_section.set_dark_mode(dark)
         except Exception:
             pass
 
